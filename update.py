@@ -1219,6 +1219,8 @@ def main():
         js += "\n" + f.read()
     with open(os.path.join(BASE, "backtest.js"), encoding="utf-8") as f:
         js += "\n" + f.read()
+    with open(os.path.join(BASE, "tech.js"), encoding="utf-8") as f:
+        js += "\n" + f.read()
     tpl = tpl.replace("/*__CUSTOM__*/", js)
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     # 加入主畫面（PWA）只在公開版啟用；本機 file:// 版不掛 manifest

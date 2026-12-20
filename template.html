@@ -822,6 +822,7 @@ let chart = null, ichart = null, RANGE = 120, MODE = 'k';
 function closeDetail() {
   $('#detail').classList.remove('show'); document.body.style.overflow = '';
   if (chart) { chart.remove(); chart = null; } if (ichart) { ichart.remove(); ichart = null; }
+  if (tchart) { try { tchart.remove(); } catch (e) {} tchart = null; }
 }
 function chartOpts(el, h) {
   return {
@@ -856,7 +857,9 @@ function drawChart(x) {
   chart.priceScale('right').applyOptions({scaleMargins: {top: 0.06, bottom: 0.24}});
   v.setData(s.d.map((d, i) => ({time: d, value: s.v[i],
     color: (i && s.c[i] < s.c[i - 1]) ? 'rgba(34,160,107,.55)' : 'rgba(239,83,80,.55)'})));
+  try { drawBB(x, chart); } catch (e) { console.error(e); }
   chart.timeScale().setVisibleLogicalRange({from: from - 0.5, to: n + 2});
+  try { drawTech(x, chart, RANGE, chartOpts); } catch (e) { console.error(e); }
 }
 function drawInst(x) {
   const el = $('#ichart'); if (!el) return;
@@ -960,11 +963,15 @@ function openDetail(code) {
       <button class="btn" id="dclose">返回列表</button></div></div>
     <div class="ctrl">
       <button class="btn rg" data-r="22">1 個月</button><button class="btn rg" data-r="66">3 個月</button><button class="btn rg" data-r="120">6 個月</button><button class="btn rg" data-r="9999">1 年</button>
-      <span style="width:14px"></span><button class="btn md" data-m="k">K 線</button><button class="btn md" data-m="l">收盤價</button>
+      <span style="width:14px"></span><button class="btn md" data-m="k">K 線</button><button class="btn md" data-m="l">收盤價</button><button class="btn" id="bbtn">布林通道</button>
       <span class="sp"></span>
       <div class="legend"><span><i style="background:var(--ma5)"></i>5 日 ${fp(a.ma5, mk)}</span><span><i style="background:var(--ma20)"></i>20 日 ${fp(a.ma20, mk)}</span><span><i style="background:var(--ma60)"></i>60 日 ${fp(a.ma60, mk)}</span><span>下方柱狀為成交量</span></div>
     </div>
     <div id="chart"></div>
+    <div class="ctrl" style="margin-top:6px"><span style="color:var(--sub);font-size:13px">技術指標</span>
+      <button class="btn tm" data-t="kd">KD</button><button class="btn tm" data-t="rsi">RSI</button><button class="btn tm" data-t="macd">MACD</button>
+      <span class="sp"></span><div class="legend" id="tlegend"></div></div>
+    <div id="tchart"></div>
     <div class="dgrid">
       ${kv('開盤 / 最高', `${fp(a.open, mk)} / ${fp(a.high, mk)}`)}
       ${kv('最低', fp(a.low, mk))}
@@ -981,6 +988,7 @@ function openDetail(code) {
     </div>
     ${valHtml}
     ${riskHtml}
+    ${(() => { try { return techSummary(a, kv); } catch (e) { return ''; } })()}
     ${a.alerts.length ? `<div style="margin-top:14px">${a.alerts.map(t => `<span class="tag ${t.level}">${esc(t.text)}</span>`).join('')}</div>` : ''}
     ${instHtml}
     <div id="xbox"></div>`;
@@ -988,7 +996,11 @@ function openDetail(code) {
   const sync = () => {
     document.querySelectorAll('.rg').forEach(b => b.classList.toggle('on', +b.dataset.r === RANGE));
     document.querySelectorAll('.md').forEach(b => b.classList.toggle('on', b.dataset.m === MODE));
+    document.querySelectorAll('.tm').forEach(b => b.classList.toggle('on', b.dataset.t === TMODE));
+    const bb = document.getElementById('bbtn'); if (bb) bb.classList.toggle('on', BBON);
   };
+  document.querySelectorAll('.tm').forEach(b => b.onclick = () => { TMODE = b.dataset.t; sync(); drawTech(x, chart, RANGE, chartOpts); });
+  document.getElementById('bbtn').onclick = () => { BBON = !BBON; sync(); drawChart(x); };
   document.querySelectorAll('.rg').forEach(b => b.onclick = () => { RANGE = +b.dataset.r; sync(); drawChart(x); });
   document.querySelectorAll('.md').forEach(b => b.onclick = () => { MODE = b.dataset.m; sync(); drawChart(x); });
   $('#dclose').onclick = () => { history.pushState('', '', location.pathname + location.search); closeDetail(); };
@@ -999,6 +1011,7 @@ $('#detail').addEventListener('click', e => { if (e.target.id === 'detail') $('#
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#detail').classList.contains('show')) $('#dclose').click(); });
 window.addEventListener('resize', () => {
   if (chart) chart.applyOptions({width: $('#chart').clientWidth});
+  if (tchart && document.getElementById('tchart')) tchart.applyOptions({width: document.getElementById('tchart').clientWidth});
   if (ichart) ichart.applyOptions({width: $('#ichart').clientWidth});
   if (bchart) bchart.applyOptions({width: $('#bchart').clientWidth});
 });
@@ -1015,6 +1028,7 @@ document.getElementById('wmbtn').onclick = openWatchMgr;
   try { await loadCustom(); } catch (e) { console.error(e); }
   try { await loadIntraday(); } catch (e) { console.error(e); }
   try { applyMyAlerts(); } catch (e) { console.error(e); }
+  try { applyTechAlerts(); } catch (e) { console.error(e); }
   APP();
   if (typeof CLOUD !== 'undefined' && CLOUD.url) document.getElementById('meta').insertAdjacentHTML('beforeend', '<br>' + cloudBadge());
   if (DATA.live) document.getElementById('meta').insertAdjacentHTML('beforeend', `<br><b style="color:#f0c674">● 盤中更新 ${DATA.live.time}</b>（延遲約 15～20 分鐘）`);
