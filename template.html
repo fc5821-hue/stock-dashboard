@@ -676,7 +676,7 @@ function portSeries() {              // 假設「現在的持股」整段期間�
   return {d, c};
 }
 let PORT = portSeries();
-if (DATA.contact) $('#contact').innerHTML = `<a href="manual.html">📖 使用說明書</a>　｜　問題回報或建議：<a href="mailto:${esc(DATA.contact)}">${esc(DATA.contact)}</a><br>`;
+if (DATA.public) $('#contact').innerHTML = `<a href="manual.html">📖 使用說明書</a>` + (DATA.contact ? `　｜　問題回報或建議：<a href="mailto:${esc(DATA.contact)}">${esc(DATA.contact)}</a>` : '') + '<br>';
 function renderBench() {
   const ld = lastDate(), st = bStart(ld, BP), pl = BPER.find(p => p[0] === BP)[1];
   $('#bper').innerHTML = BPER.map(p => `<button data-p="${p[0]}" class="${p[0] === BP ? 'on' : ''}">${p[1]}</button>`).join('');
