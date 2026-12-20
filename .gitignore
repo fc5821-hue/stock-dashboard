@@ -1,0 +1,13 @@
+# 個人資料：持股只在本機使用，絕對不要上傳
+holdings.json
+index.html
+public/
+cache/
+__pycache__/
+tools/
+check_out.txt
+update_log.txt
+sched_log.txt
+每日更新.cmd
+網頁說明書.html
+t_*.py

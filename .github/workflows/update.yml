@@ -1,0 +1,56 @@
+name: 自動更新儀表板
+
+on:
+  schedule:
+    # 台股收盤後：台灣時間 週一～五 15:40（UTC 07:40）
+    - cron: "40 7 * * 1-5"
+    # 美股收盤後：台灣時間 週二～六 06:40（UTC 週一～五 22:40）
+    - cron: "40 22 * * 1-5"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["watchlist.json", "analysis.json", "template.html", "update.py", "fundamentals.py", "manual.html"]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 快取歷史資料
+        uses: actions/cache@v4
+        with:
+          path: cache
+          key: data-${{ github.run_id }}
+          restore-keys: data-
+      - name: 抓資料並產生網頁
+        env:
+          PUBLIC_DIR: _site
+          TZ: Asia/Taipei
+          PYTHONIOENCODING: utf-8
+        run: python update.py
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

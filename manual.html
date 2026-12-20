@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-Hant-TW"><head><meta charset="utf-8"><title>台股・美股觀察儀表板 使用說明書</title>
+<style>
+@page{size:A4;margin:16mm 15mm}
+body{font-family:"Microsoft JhengHei",sans-serif;color:#1b2533;font-size:11.5pt;line-height:1.75;margin:0}
+h1{font-size:22pt;margin:0 0 4px;color:#13365c}
+.sub{color:#5a6b80;margin-bottom:18px}
+h2{font-size:14.5pt;color:#fff;background:#1f4e79;padding:5px 12px;border-radius:6px;margin:22px 0 10px;page-break-after:avoid}
+h3{font-size:12.5pt;color:#1f4e79;margin:14px 0 4px}
+table{width:100%;border-collapse:collapse;margin:6px 0 10px;font-size:10.5pt;page-break-inside:avoid}
+th,td{border:1px solid #c9d3df;padding:5px 8px;text-align:left;vertical-align:top}
+th{background:#e8eef5}
+.box{background:#f3f6fa;border-left:4px solid #1f4e79;padding:8px 12px;margin:8px 0;border-radius:4px}
+.warn{background:#fff6e6;border-left-color:#d9a441}
+code{background:#eef2f7;padding:1px 5px;border-radius:3px;font-family:Consolas,monospace;font-size:10pt}
+.g{color:#22a06b;font-weight:700}.y{color:#c08a2e;font-weight:700}.r{color:#c0392b;font-weight:700}
+ol,ul{margin:4px 0;padding-left:22px}
+</style></head><body>
+<h1>📈 台股・美股觀察儀表板　使用說明書</h1>
+<div class="sub">版本：2026/12/20｜問題回報：a003c1@chimei.org.tw</div>
+
+<h2>一、怎麼打開</h2><ol><li>手機或電腦的瀏覽器打開：<b>https://chimeivera.github.io/stock-dashboard/</b></li><li>建議加到手機主畫面：iPhone 用 Safari 點「分享」→「加入主畫面」；Android 用 Chrome 點右上「⋮」→「加到主畫面」。</li><li>不用登入、不用安裝 App。</li></ol><div class="box">小技巧：網址最後加上 <code>#代號</code> 可以直接打開個股，例如 <code>.../stock-dashboard/#2330</code>；加 <code>#hold</code> 直接到「我的持股」。</div>
+
+<h2>二、資料什麼時候更新</h2>
+<table><tr><th>更新內容</th><th>時間</th><th>說明</th></tr>
+<tr><td>台股股價、三大法人</td><td>週一～五 15:30</td><td>自動執行。法人資料若太早還沒公布，會顯示「尚未公布」</td></tr>
+<tr><td>美股股價</td><td>週二～六 06:30</td><td>美股收盤後自動執行</td></tr>
+<tr><td>財報健診文字分析</td><td>每週日 10:00</td><td>依新財報、法說會、新聞更新重點與燈號</td></tr>
+<tr><td>台股季報數字表</td><td>每次更新時</td><td>自動抓最新一季財報</td></tr></table>
+<p>右上角會顯示「資料更新時間」和「收盤日」，可以確認看到的是不是最新資料。</p>
+
+<h2>三、各分頁介紹</h2>
+<h3>1. 總覽</h3>
+<p>一頁看完：今日提醒＋我的持股＋台股、美股所有卡片。</p>
+<h3>2. 今日提醒（在總覽、台股、美股頁上方）</h3>
+<p>依照最新收盤資料，自動標出值得注意的股票：</p>
+<table><tr><th>提醒</th><th>意思</th></tr>
+<tr><td>站上／跌破 20 日線</td><td>最近 3 天股價穿過月線，可能是轉強或轉弱的訊號</td></tr>
+<tr><td>5 日線穿越 20 日線</td><td>短期均線向上穿過月線（黃金交叉）或向下（死亡交叉）</td></tr>
+<tr><td>創 52 週新高／新低</td><td>股價來到一年來最高或最低</td></tr>
+<tr><td>爆量</td><td>成交量是前 20 天平均的 2 倍以上</td></tr>
+<tr><td>外資連買／連賣、投信連買</td><td>法人連續 3 天以上同方向買賣（台股）</td></tr>
+<tr><td>營收年增 &gt; 20%</td><td>最新月營收比去年同月多 20% 以上（台股個股）</td></tr></table>
+<h3>3. 台股、美股</h3>
+<p>每檔一張卡片：收盤價、漲跌、近 6 個月走勢小圖（虛線是 20 日線）、20 日漲跌、距 52 週高點、殖利率；台股個股另有本益比、最新月營收年增率。</p>
+<div class="box"><b>顏色：紅色＝漲、綠色＝跌</b>（台股、美股都一樣）。</div>
+<h3>4. 個股詳細頁（點任一張卡片）</h3>
+<ul>
+<li>K 線圖／收盤價折線，可切換期間；5、20、60 日均線</li>
+<li>成交量、52 週高低、各期間漲跌幅</li>
+<li>殖利率、本益比、股價淨值比、近 12 個月配息</li>
+<li>台股：近 20 日三大法人買賣超（單位：張）、外資買賣超走勢圖</li>
+<li>台股個股：月營收（月增、年增、累計年增）＋近 12 個月營收柱狀圖</li>
+</ul>
+<p>按 <b>Esc</b> 或「返回列表」回到列表。</p>
+<h3>5. 我的持股</h3>
+<p>顯示每檔股數、平均成本、現價、成本、市值、<b>賣出手續費、證交稅、淨損益、淨報酬率</b>、新台幣市值與佔比。美股會依當天匯率換算成新台幣。</p><p><b>手續費設定</b>（表格上方）：輸入券商給的折數（6 折填 6、2.8 折填 2.8、不打折填 10）、每筆最低手續費（整股通常 20 元，零股依券商規定）。如果平均成本已經含買進手續費，勾選「平均成本已含買進手續費」。改完立即重算，設定會記在這台電腦的瀏覽器。</p><table><tr><th>項目</th><th>算法</th></tr><tr><td>台股手續費</td><td>成交金額 × 0.1425% × 折數，無條件捨去，最低 20 元（買、賣各收一次）</td></tr><tr><td>證交稅</td><td>只在賣出時收：股票 0.3%、ETF（00 開頭）0.1%</td></tr><tr><td>淨損益</td><td>（市值 − 賣出手續費 − 證交稅）−（買進金額 ＋ 買進手續費）</td></tr></table>
+
+<h3>6. 大盤比較</h3><p>看自己的股票和持股組合有沒有跑贏大盤。上方可切換期間：1 個月、3 個月、6 個月、1 年、今年以來。</p><ul><li><b>指數卡片</b>：我的持股組合、台股加權指數、標普 500、那斯達克在這段期間的漲跌</li><li><b>走勢比較圖</b>：起點都設為 0%，可以點選要看哪一檔，或看整個持股組合，和大盤畫在同一張圖上比較</li><li><b>個股 vs 大盤表</b>：超額報酬＝個股漲跌 − 對應大盤漲跌（台股比加權指數、美股比標普 500），紅色「跑贏」、綠色「落後」</li></ul><p>持股組合的走勢，是假設現在持有的股數整段期間都沒變，用來看這個組合的表現，不等於你實際買進以來的報酬。</p><h3>7. 財報健診</h3>
+<p>12 檔股票每檔一張卡片，幫你把財報讀成重點：</p>
+<table><tr><th>燈號</th><th>意思</th></tr>
+<tr><td class="g">● 綠燈</td><td>體質穩健，基本面沒有明顯問題</td></tr>
+<tr><td class="y">● 黃燈</td><td>要留意：估值偏高、波動大、或有需要觀察的風險</td></tr>
+<tr><td class="r">● 紅燈</td><td>有警訊：例如財報異常、調查、重大爭議</td></tr></table>
+<p>卡片內容：一句話總結 → 近 4 季財報表（台股個股：營收、毛利率、營益率、EPS 與年增率）→ 財務體質（負債比、流動比率、現金、自由現金流）→ 文字重點：<b>有沒有賺錢、風險、產業與競爭、機會、接下來要看</b>。每張卡片右上角標示更新日期和依據的資料。</p>
+<h3>8. 資料來源狀態</h3>
+<p>每個資料來源這次抓取成功或失敗。如果某檔卡片顯示錯誤，來這裡看原因；通常晚一點再更新就會恢復。</p>
+
+<h2>四、常用名詞小字典</h2>
+<table><tr><th>名詞</th><th>白話解釋</th></tr>
+<tr><td>20 日線（月線）</td><td>最近 20 個交易日的平均股價。股價在它上面通常代表短期偏強</td></tr>
+<tr><td>60 日線（季線）</td><td>最近約 3 個月的平均股價，常被當成中期趨勢參考</td></tr>
+<tr><td>52 週高／低</td><td>過去一年的最高價、最低價</td></tr>
+<tr><td>殖利率</td><td>一年配息 ÷ 股價。標「推算」的是用近 12 個月實際配息算的</td></tr>
+<tr><td>本益比（PE）</td><td>股價 ÷ 每股盈餘。越高代表市場對未來期待越高，也越貴</td></tr>
+<tr><td>EPS</td><td>每股盈餘，每一股幫股東賺多少錢</td></tr>
+<tr><td>毛利率／營益率</td><td>每賣 100 元，扣掉成本剩多少（毛利）、再扣掉營運費用剩多少（營益）</td></tr>
+<tr><td>負債比</td><td>負債 ÷ 總資產，越低財務壓力越小</td></tr>
+<tr><td>自由現金流</td><td>營業賺進的現金 − 蓋廠買設備的錢，正數代表真的有現金入袋</td></tr>
+<tr><td>三大法人</td><td>外資、投信、自營商。單位「張」，1 張＝1,000 股</td></tr>
+<tr><td>年增（YoY）／月增（MoM）</td><td>跟去年同期比／跟上個月比</td></tr></table>
+
+<h2>五、有問題或建議</h2><p>想增加追蹤的股票、發現資料錯誤或有功能建議，請寄信到 <b>a003c1@chimei.org.tw</b>。</p>
+
+<h2>六、注意事項</h2>
+<ul>
+<li>這是收盤後資料，不是即時報價；美股為非即時資料。</li>
+<li>台股價格沒有做除權息還原，除權息當天 K 線會有缺口。</li>
+<li>手機版資料由一台電腦每天自動更新上傳；若遇到電腦關機，當天資料可能延後更新，可看右上角「資料更新時間」。</li>
+<li>財報健診是整理公開資訊，<b>不是投資建議</b>，買賣請自行判斷。</li>
+</ul>
+</body></html>

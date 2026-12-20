@@ -1,0 +1,18 @@
+{
+  "tw": [
+    { "code": "0050", "name": "元大台灣50" },
+    { "code": "0056", "name": "元大高股息" },
+    { "code": "2330", "name": "台積電" },
+    { "code": "2317", "name": "鴻海" },
+    { "code": "2454", "name": "聯發科" },
+    { "code": "2412", "name": "中華電" }
+  ],
+  "us": [
+    { "symbol": "VOO", "name": "標普500 ETF" },
+    { "symbol": "QQQ", "name": "那斯達克100 ETF" },
+    { "symbol": "NVDA", "name": "輝達 NVIDIA" },
+    { "symbol": "AAPL", "name": "蘋果 Apple" },
+    { "symbol": "MSFT", "name": "微軟 Microsoft" },
+    { "symbol": "TSLA", "name": "特斯拉 Tesla" }
+  ]
+}
