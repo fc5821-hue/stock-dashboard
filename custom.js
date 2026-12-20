@@ -105,6 +105,23 @@ function autoHealth(o, f) {
   return {code: o.code, name: o.name, mk: 'tw', fund: f, an: {kind: 'stock', auto: true, updated: cIso(new Date()), basis: `${q.q} 財報、月營收（自動判讀）`, light, verdict: V[light],
     summary: `${q.q} EPS ${q.eps == null ? '—' : q.eps.toFixed(2)} 元（年增 ${sg(q.eps_yoy)}），毛利率 ${p1(q.gm)}，負債比 ${p1(b.debt_ratio)}。`, sections: sec}};
 }
+function priceHealth(o, kind) {
+  const a = o.a; if (!a) return null;
+  const sg = v => v == null ? '—' : (v > 0 ? '+' : '') + v.toFixed(1) + '%';
+  let light = 'yellow';
+  if ((a.from_hi52 != null && a.from_hi52 < -35) || (a.r60 != null && a.r60 < -25)) light = 'red';
+  else if (a.ma60 && a.close >= a.ma60 && (a.r60 == null || a.r60 >= 0)) light = 'green';
+  const V = {green: '走勢偏強', yellow: '走勢整理中', red: '跌幅較深'};
+  const items = [`近 20 日 ${sg(a.r20)}、近 60 日 ${sg(a.r60)}、近 120 日 ${sg(a.r120)}。`,
+    `收盤 ${cFp(a.close)}，距 52 週高點 ${sg(a.from_hi52)}、距低點 ${sg(a.from_lo52)}。`,
+    a.ma60 ? `${a.close >= a.ma60 ? '站在' : '跌破'}季線（60 日均線 ${cFp(a.ma60)}）${a.ma20 ? '，' + (a.close >= a.ma20 ? '也在' : '但在') + '月線' + (a.close >= a.ma20 ? '之上' : '之下') : ''}。` : '資料不足以計算季線。'];
+  const sec = [{t: '最近表現', items}];
+  if (o.val && o.val.dy != null) sec.push({t: '配息', items: [`近 12 個月配息 ${o.val.div_sum == null ? '—' : (+o.val.div_sum.toFixed(3))} 元（${o.val.div_n || 0} 次），以收盤價推算殖利率約 ${o.val.dy.toFixed(2)}%。`, '推算殖利率會隨股價變動，不代表未來一定配這麼多。']});
+  sec.push({t: '說明', items: [kind === 'us' ? '美股個股目前沒有免費的財報資料來源，這張卡片只依股價走勢自動判讀，僅供參考。' : 'ETF 沒有公司財報，這張卡片依股價走勢與配息紀錄自動判讀，僅供參考。']});
+  return {code: o.code, name: o.name, mk: kind === 'us' ? 'us' : 'tw', fund: null, an: {kind: kind === 'us' ? 'stock' : 'etf', auto: true, updated: cIso(new Date()),
+    basis: '股價走勢' + (kind === 'etf' ? '、配息紀錄' : '') + '（自動判讀）', light, verdict: V[light],
+    summary: `近 60 日 ${sg(a.r60)}，距 52 週高點 ${sg(a.from_hi52)}${o.val && o.val.dy != null ? `，推算殖利率約 ${o.val.dy.toFixed(2)}%` : ''}。`, sections: sec}};
+}
 async function buildTW(code, nm) {
   const info = await twInfo(code).catch(() => null);
   const [pr, ins, rv, per] = await Promise.all([fm('TaiwanStockPrice', code, cDaysAgo(400)), fm('TaiwanStockInstitutionalInvestorsBuySell', code, cDaysAgo(45)).catch(() => []),
@@ -129,15 +146,48 @@ async function buildTW(code, nm) {
   o.a = cAnalyze(rows, inst);
   if (o.a && revenue && revenue.yoy > 20 && !isEtf) o.a.alerts.push({level: 'up', text: `${+h[0].slice(5)}月營收年增 ${revenue.yoy.toFixed(1)}%（>20%）`});
   if (!isEtf) { try { const f = await fundTW(code); if (f) o._health = autoHealth(o, f); } catch (e) {} }
+  else {
+    try {
+      const dv = await fm('TaiwanStockDividend', code, cDaysAgo(800)), cut = cDaysAgo(365);
+      const got = dv.filter(r => r.CashExDividendTradingDate && r.CashExDividendTradingDate > cut && r.CashExDividendTradingDate <= cIso(new Date()));
+      const sum = got.reduce((s, r) => s + (r.CashEarningsDistribution || 0) + (r.CashStatutorySurplus || 0), 0);
+      if (o.a && got.length) o.val = Object.assign({}, o.val || {}, {dy: sum / o.a.close * 100, div_sum: sum, div_n: got.length, est: true});
+    } catch (e) {}
+    o._health = priceHealth(o, 'etf');
+  }
   return o;
 }
 async function buildUS(sym, nm) {
   const pr = await fm('USStockPrice', sym, cDaysAgo(400));
   const rows = pr.filter(r => r.Close > 0).map(r => ({d: r.date, o: r.Open, h: r.High, l: r.Low, c: r.Close, v: r.Volume, chg: null}));
   if (!rows.length) throw new Error('查無股價資料，請確認代號');
-  return {code: sym, name: nm || sym, source: 'FinMind（網頁自選）', errors: [], custom: true, val: null, a: cAnalyze(rows, null)};
+  const o = {code: sym, name: nm || sym, source: 'FinMind（網頁自選）', errors: [], custom: true, val: null, a: cAnalyze(rows, null)};
+  o._health = priceHealth(o, 'us');
+  return o;
+}
+function b64e(s) { return btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+function b64d(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return decodeURIComponent(escape(atob(s))); }
+function syncLink() {
+  const o = {v: 1, w: cwLoad()};
+  try { o.h = JSON.parse(localStorage.getItem('myHold') || '[]'); } catch (e) {}
+  try { o.f = JSON.parse(localStorage.getItem('feeCfg') || 'null'); } catch (e) {}
+  return location.origin + location.pathname + '#sync=' + b64e(JSON.stringify(o));
+}
+function syncImport() {
+  if (!location.hash.startsWith('#sync=')) return;
+  try {
+    const o = JSON.parse(b64d(location.hash.slice(6)));
+    const n = (o.w && o.w.add ? o.w.add.length : 0), m = (o.h || []).length;
+    if (confirm(`要把同步連結的設定匯入這台裝置嗎？\n自選股 ${n} 檔、持股 ${m} 筆（會取代這台裝置原本的設定）`)) {
+      if (o.w) cwSave(o.w);
+      if (o.h) localStorage.setItem('myHold', JSON.stringify(o.h));
+      if (o.f) localStorage.setItem('feeCfg', JSON.stringify(o.f));
+    }
+  } catch (e) { alert('同步連結格式不正確'); }
+  history.replaceState(null, '', location.pathname);
 }
 async function loadCustom() {
+  syncImport();
   const w = cwLoad();
   DATA.tw = DATA.tw.filter(x => !w.hide.includes(x.code));
   DATA.us = DATA.us.filter(x => !w.hide.includes(x.code));
@@ -148,9 +198,9 @@ async function loadCustom() {
   const day = cIso(new Date());
   const res = await Promise.all(todo.map(async it => {
     const ck = `fmc_${it.mk}_${it.code}`;
-    try { const c = JSON.parse(localStorage.getItem(ck) || 'null'); if (c && c.day === day && c.v === 2) return [it, c.o]; } catch (e) {}
+    try { const c = JSON.parse(localStorage.getItem(ck) || 'null'); if (c && c.day === day && c.v === 3) return [it, c.o]; } catch (e) {}
     try { const o = it.mk === 'tw' ? await buildTW(it.code, it.name) : await buildUS(it.code, it.name);
-      try { localStorage.setItem(ck, JSON.stringify({day, v: 2, o})); } catch (e) {}
+      try { localStorage.setItem(ck, JSON.stringify({day, v: 3, o})); } catch (e) {}
       return [it, o];
     } catch (e) { return [it, {code: it.code, name: it.name || it.code, errors: ['抓取失敗：' + e.message], custom: true, a: null, val: null, inst: [], rev_hist: []}]; }
   }));
@@ -176,6 +226,9 @@ function openWatchMgr() {
     <div class="wtip">台股填數字代號（上市、上櫃、ETF 都可以），美股填英文代號。新增的股票由瀏覽器即時抓資料（FinMind），只存在這台裝置；台股個股會自動產生財報健診（數字判讀）。</div>
     <div style="max-height:46vh;overflow-y:auto"><table class="wtab">${DEFAULTS.tw.map(c => row('tw', c, defN(c), 'def')).join('')}${DEFAULTS.us.map(c => row('us', c, defN(c), 'def')).join('')}
       ${w.add.map(x => row(x.mk, x.code, x.name, 'add')).join('')}</table></div>
+    <div class="wsync"><b>📱 同步到其他裝置</b><div class="wtip" style="margin:4px 0 8px">把這台裝置的自選股、持股、手續費設定做成一個連結，用另一支手機或電腦打開就會匯入。連結內含持股資料，只傳給自己。</div>
+      <button class="btn" id="w_sync">產生同步連結</button> <a class="btn" id="w_line" target="_blank" style="display:none;text-decoration:none">用 LINE 傳給自己</a>
+      <input id="w_link" readonly style="display:none;width:100%;margin-top:8px"></div>
     <div class="wacts"><button class="btn" id="w_close">取消</button><button class="btn wprim" id="w_save">儲存並重新整理</button></div>`;
   document.getElementById('wm').style.display = 'flex';
   const cur = cwLoad();
@@ -191,6 +244,12 @@ function openWatchMgr() {
   box.querySelector('#w_code').onkeydown = e => { if (e.key === 'Enter') box.querySelector('#w_add').click(); };
   box.querySelector('#w_mk').onchange = e => { box.querySelector('#w_code').placeholder = e.target.value === 'tw' ? '代號，例如 2603、00878' : '代號，例如 AAPL、GOOGL'; };
   box.querySelectorAll('.wdel').forEach(b => b.onclick = () => { cur.add = cur.add.filter(x => !(x.mk === b.dataset.mk && x.code === b.dataset.code)); cwSave(cur); openWatchMgr(); });
+  box.querySelector('#w_sync').onclick = async () => {
+    const u = syncLink(), inp = box.querySelector('#w_link'), ln = box.querySelector('#w_line');
+    inp.value = u; inp.style.display = 'block'; inp.select();
+    ln.href = 'https://line.me/R/share?text=' + encodeURIComponent('股票儀表板同步連結（含持股，勿外傳）\n' + u); ln.style.display = 'inline-block';
+    try { await navigator.clipboard.writeText(u); box.querySelector('#w_sync').textContent = '已複製連結 ✓'; } catch (e) { box.querySelector('#w_sync').textContent = '請長按上方連結複製'; }
+  };
   box.querySelector('#w_close').onclick = () => { document.getElementById('wm').style.display = 'none'; };
   box.querySelector('#w_save').onclick = () => {
     cur.hide = [...box.querySelectorAll('[data-hide]')].filter(i => !i.checked).map(i => i.dataset.hide);
