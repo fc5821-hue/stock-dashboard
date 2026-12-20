@@ -33,6 +33,21 @@ main{padding:24px 0 8px}
 h2.sec{font-size:19px;margin:28px 0 14px;display:flex;align-items:baseline;gap:14px;font-weight:700}
 h2.sec .hint{font-size:14px;color:var(--sub);font-weight:400}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:10px}
+/* 自選股管理 */
+.hright{display:flex;align-items:center;gap:14px}
+.wmbtn{background:var(--accent);border:0;color:#fff;font:inherit;font-size:14.5px;padding:7px 14px;border-radius:8px;cursor:pointer;white-space:nowrap}
+.wm{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:60;display:none;align-items:center;justify-content:center;padding:16px}
+.wmbox{width:min(640px,100%);max-height:92vh;overflow:auto;padding:18px 20px}
+.wmbox h3{margin:0 0 12px;font-size:18px}
+.wadd{display:flex;gap:8px;flex-wrap:wrap}
+.wadd select,.wadd input{background:var(--bg2);border:1px solid var(--line2);color:var(--text);border-radius:6px;padding:7px 9px;font:inherit;font-size:15px}
+.wadd #w_code{flex:1;min-width:150px}.wadd #w_name{width:140px}
+.wtip{color:var(--dim);font-size:13px;margin:8px 0 12px;line-height:1.6}
+.wtab{width:100%;border-collapse:collapse;font-size:15px}.wtab td{padding:7px 8px;border-top:1px solid rgba(36,64,95,.6)}
+.wtab td:last-child{text-align:right}.wtab input{transform:scale(1.2);margin-right:4px}
+.wacts{display:flex;justify-content:flex-end;gap:10px;margin-top:14px}.wprim{background:var(--accent) !important;border-color:var(--accent) !important;color:#fff}
+.autob{font-size:12.5px;color:var(--sub);border:1px solid var(--line2);border-radius:10px;padding:1px 8px}
+@media (max-width:700px){.hright{width:100%;justify-content:space-between}.wadd #w_name{width:100%}}
 /* bench */
 .bper{display:flex;gap:8px;margin-bottom:14px}
 .bper button,.bpick button{background:var(--card);border:1px solid var(--line2);color:var(--sub);font:inherit;font-size:14.5px;padding:5px 14px;border-radius:16px;cursor:pointer}
@@ -202,7 +217,7 @@ table.inst td{text-align:right;padding:5px 10px;border-bottom:1px solid rgba(36,
   <div class="wrap">
     <div class="hbar">
       <div class="brand">台股・美股觀察儀表板<small>個人自選股日線分析</small></div>
-      <div class="meta" id="meta"></div>
+      <div class="hright"><div class="meta" id="meta"></div><button class="wmbtn" id="wmbtn">⚙️ 自選股</button></div>
     </div>
     <nav class="tabs" id="tabs">
       <button data-t="all" class="on">總覽</button>
@@ -255,11 +270,14 @@ table.inst td{text-align:right;padding:5px 10px;border-bottom:1px solid rgba(36,
   </footer>
 </main>
 
+<div id="wm" class="wm"><div class="wmbox panel" id="wmbox"></div></div>
 <div id="detail"><div class="dbox" id="dbox"></div></div>
 
 <script>/*__LWC__*/</script>
 <script>
 const DATA = /*__DATA__*/null;
+/*__CUSTOM__*/
+function APP() {
 const $ = s => document.querySelector(s);
 const ALL = [...DATA.tw.map(x => ({...x, mk: 'tw'})), ...DATA.us.map(x => ({...x, mk: 'us'}))];
 
@@ -513,7 +531,7 @@ $('#srcs').innerHTML = DATA.sources.map(s => `<div><span class="${s.fail && !s.o
         + `<div>今年累計自由現金流（至 ${esc(c.q || '')}）<b>${yi(c.fcf)}</b></div><div>去年同期<b>${yi(c.fcf_prev)}</b></div></div>`;
     }
     return `<div class="hc"><div class="top"><b>${esc(h.name)}</b><span class="cd num">${esc(h.code)}</span>
-      <span class="light ${a.light}"><i></i>${esc(a.verdict || LT[a.light] || '')}</span>
+      <span class="light ${a.light}"><i></i>${esc(a.verdict || LT[a.light] || '')}</span>${a.auto ? '<span class="autob">自動判讀</span>' : ''}
       <span class="basis">更新 ${esc(a.updated || '')}｜依據：${esc(a.basis || '')}</span></div>
       <div class="sum">${esc(a.summary || '')}</div>${tbl}
       ${(a.sections || []).map(s => `<h4>${esc(s.t)}</h4><ul>${s.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul>`).join('')}</div>`;
@@ -803,6 +821,9 @@ function route() {
 }
 window.addEventListener('hashchange', route);
 setTab('all'); route();
+}
+document.getElementById('wmbtn').onclick = openWatchMgr;
+(async () => { try { await loadCustom(); } catch (e) { console.error(e); } APP(); })();
 </script>
 </body>
 </html>
