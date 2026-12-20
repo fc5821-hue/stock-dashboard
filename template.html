@@ -638,26 +638,27 @@ $('#srcs').innerHTML = DATA.sources.map(s => `<div><span class="${s.fail && !s.o
   const H = DATA.health || [];
   const LT = {green: '體質穩健', yellow: '要留意', red: '有警訊'};
   const p1 = v => v == null ? '—' : v.toFixed(1) + '%';
-  const ps = v => v == null ? '—' : `<span class="${cls(v)}">${sign(v)}${v.toFixed(1)}%</span>`;
-  const yi = v => v == null ? '—' : (v / 1e8).toLocaleString('zh-TW', {maximumFractionDigits: 0}) + ' 億';
+  const ps = v => v == null ? '—' : Math.abs(v) > 999 ? `<span class="${cls(v)}">${v > 0 ? '&gt;+999%' : '&lt;-999%'}</span>` : `<span class="${cls(v)}">${sign(v)}${v.toFixed(1)}%</span>`;
+  const yiOf = f => v => v == null ? '—' : (v / 1e8).toLocaleString('zh-TW', {maximumFractionDigits: f && f.cur === 'USD' ? 1 : 0}) + (f && f.cur === 'USD' ? ' 億美元' : ' 億');
   $('#health').innerHTML = H.length ? H.map(h => {
-    const f = h.fund;
-    if (!h.an) return `<div class="hc"><div class="top"><b>${esc(h.name)}</b><span class="cd num">${esc(h.code)}</span>
-      <span class="light" style="opacity:.7"><i style="background:#6b7d93"></i>尚無分析</span></div>
-      <div class="sum" style="color:var(--sub)">這檔股票還沒有文字分析。可以先看個股頁的股價、法人、營收和估值資料。</div></div>`;
-    const a = h.an;
-    const age = a.updated ? Math.floor((Date.now() - new Date(a.updated + 'T00:00:00')) / 864e5) : null;
-    const stale = !a.auto && age != null && age > 100;
+    const f = h.fund, yi = yiOf(f);
     let tbl = '';
     if (f && f.quarters && f.quarters.length) {
       const qs = f.quarters.slice(-4);
-      tbl = `<table class="ftab num"><thead><tr><th>季度</th><th>營收</th><th>營收年增</th><th>毛利率</th><th>營益率</th><th>EPS</th><th>EPS 年增</th></tr></thead><tbody>`
+      tbl = (f.cur === 'USD' ? `<div class="hsrc" style="margin:8px 0 2px">美股財報數字來自美國證管會（SEC EDGAR）；${f.frames ? '季度為日曆季，只申報全年的第四季可能缺' : '季度依公司會計年度標示，第四季以全年減前三季推算'}；EPS 單位美元。</div>` : '')
+        + `<table class="ftab num"><thead><tr><th>季度</th><th>營收</th><th>營收年增</th><th>毛利率</th><th>營益率</th><th>EPS</th><th>EPS 年增</th></tr></thead><tbody>`
         + qs.map(q => `<tr><td>${q.q}</td><td>${yi(q.rev)}</td><td>${ps(q.rev_yoy)}</td><td>${p1(q.gm)}</td><td>${p1(q.om)}</td><td>${q.eps == null ? '—' : q.eps.toFixed(2)}</td><td>${ps(q.eps_yoy)}</td></tr>`).join('')
         + '</tbody></table>';
       const b = f.bal || {}, c = f.cf || {};
       tbl += `<div class="fk num"><div>負債比<b>${p1(b.debt_ratio)}</b></div><div>流動比率<b>${p1(b.current_ratio)}</b></div><div>現金<b>${yi(b.cash)}</b></div>`
-        + `<div>今年累計自由現金流（至 ${esc(c.q || '')}）<b>${yi(c.fcf)}</b></div><div>去年同期<b>${yi(c.fcf_prev)}</b></div></div>`;
+        + (c.q ? `<div>今年累計自由現金流（至 ${esc(c.q || '')}）<b>${yi(c.fcf)}</b></div><div>去年同期<b>${yi(c.fcf_prev)}</b></div>` : '') + '</div>';
     }
+    if (!h.an) return `<div class="hc"><div class="top"><b>${esc(h.name)}</b><span class="cd num">${esc(h.code)}</span>
+      <span class="light" style="opacity:.7"><i style="background:#6b7d93"></i>尚無分析</span></div>
+      <div class="sum" style="color:var(--sub)">這檔股票還沒有文字分析，每週日更新時會補上。${tbl ? '下面是最新的財報數字。' : '可以先看個股頁的股價、法人、營收和估值資料。'}</div>${tbl}</div>`;
+    const a = h.an;
+    const age = a.updated ? Math.floor((Date.now() - new Date(a.updated + 'T00:00:00')) / 864e5) : null;
+    const stale = !a.auto && age != null && age > 100;
     return `<div class="hc"><div class="top"><b>${esc(h.name)}</b><span class="cd num">${esc(h.code)}</span>
       <span class="light ${a.light}"><i></i>${esc(a.verdict || LT[a.light] || '')}</span>${a.auto ? '<span class="autob">自動判讀</span>' : ''}
       ${stale ? '<span class="autob" style="background:#7a2e2e;color:#ffd6d6">已過期，僅供參考</span>' : ''}

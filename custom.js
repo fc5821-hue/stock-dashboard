@@ -117,7 +117,7 @@ function priceHealth(o, kind) {
     a.ma60 ? `${a.close >= a.ma60 ? '站在' : '跌破'}季線（60 日均線 ${cFp(a.ma60)}）${a.ma20 ? '，' + (a.close >= a.ma20 ? '也在' : '但在') + '月線' + (a.close >= a.ma20 ? '之上' : '之下') : ''}。` : '資料不足以計算季線。'];
   const sec = [{t: '最近表現', items}];
   if (o.val && o.val.dy != null) sec.push({t: '配息', items: [`近 12 個月配息 ${o.val.div_sum == null ? '—' : (+o.val.div_sum.toFixed(3))} 元（${o.val.div_n || 0} 次），以收盤價推算殖利率約 ${o.val.dy.toFixed(2)}%。`, '推算殖利率會隨股價變動，不代表未來一定配這麼多。']});
-  sec.push({t: '說明', items: [kind === 'us' ? '美股個股目前沒有免費的財報資料來源，這張卡片只依股價走勢自動判讀，僅供參考。' : 'ETF 沒有公司財報，這張卡片依股價走勢與配息紀錄自動判讀，僅供參考。']});
+  sec.push({t: '說明', items: [kind === 'us' ? '查不到這檔的美國證管會（SEC）財報數字（例如 ETF、外國公司 ADR），這張卡片只依股價走勢自動判讀，僅供參考。' : 'ETF 沒有公司財報，這張卡片依股價走勢與配息紀錄自動判讀，僅供參考。']});
   return {code: o.code, name: o.name, mk: kind === 'us' ? 'us' : 'tw', fund: null, an: {kind: kind === 'us' ? 'stock' : 'etf', auto: true, updated: cIso(new Date()),
     basis: '股價走勢' + (kind === 'etf' ? '、配息紀錄' : '') + '（自動判讀）', light, verdict: V[light],
     summary: `近 60 日 ${sg(a.r60)}，距 52 週高點 ${sg(a.from_hi52)}${o.val && o.val.dy != null ? `，推算殖利率約 ${o.val.dy.toFixed(2)}%` : ''}。`, sections: sec}};
@@ -163,7 +163,30 @@ async function buildUS(sym, nm) {
   if (!rows.length) throw new Error('查無股價資料，請確認代號');
   const o = {code: sym, name: nm || sym, source: 'FinMind（網頁自選）', errors: [], custom: true, val: null, a: cAnalyze(rows, null)};
   o._health = priceHealth(o, 'us');
+  try { const u = await usFundData(); const it = u && u.items[sym.toUpperCase()]; if (it && it.q && it.q.length) o._health = usAutoHealth(o, it) || o._health; } catch (e) {}
   return o;
+}
+let _usFund = null;
+function usFundData() {   // 美股全市場財報（SEC）：只在公開版、有自己加入的美股時才下載
+  if (!_usFund) _usFund = location.protocol === 'https:' || location.protocol === 'http:' ? fetch('./us_fund.json').then(r => r.ok ? r.json() : null).catch(() => null) : Promise.resolve(null);
+  return _usFund;
+}
+function usAutoHealth(o, it) {
+  const qs = it.q.map(r => ({q: r[0] + '（日曆季）', rev: r[1], gm: r[2], om: r[3], eps: r[4], rev_yoy: r[5], eps_yoy: r[6]}));
+  const q = qs[qs.length - 1], q0 = qs[qs.length - 2] || {}, a = o.a || {};
+  const p1 = v => v == null ? '—' : v.toFixed(1) + '%', sg = v => v == null ? '—' : (v > 0 ? '+' : '') + v.toFixed(1) + '%', yi = v => v == null ? '—' : (v / 1e8).toFixed(1) + ' 億美元';
+  let light = 'yellow';
+  if ((q.eps != null && q.eps < 0) || (q.rev_yoy != null && q.rev_yoy < -20) || (it.d != null && it.d > 80)) light = 'red';
+  else if ((q.rev_yoy == null || q.rev_yoy > 0) && (q.eps == null || q.eps > 0) && (q.om == null || q.om > 0)) light = 'green';
+  const V = {green: '數字表現穩健', yellow: '有需要留意的數字', red: '數字出現警訊'};
+  const sec = [
+    {t: '有沒有賺錢', items: [`${q.q} 營收 ${yi(q.rev)}，年增 ${sg(q.rev_yoy)}。`, `毛利率 ${p1(q.gm)}${q.gm != null && q0.gm != null ? (q.gm >= q0.gm ? '，比上一季提高' : '，比上一季下降') : ''}；營益率 ${p1(q.om)}。`,
+      `每股盈餘（EPS）${q.eps == null ? '—' : q.eps.toFixed(2) + ' 美元'}，比去年同期 ${sg(q.eps_yoy)}。`]},
+    {t: '財務體質', items: [`負債比 ${p1(it.d)}${it.d == null ? '' : it.d <= 40 ? '，財務壓力低' : it.d <= 65 ? '，屬一般水準' : '，偏高需留意'}。`]},
+    {t: '股價位置', items: [`收盤 ${cFp(a.close)}，距 52 週高點 ${sg(a.from_hi52)}；${a.ma60 ? (a.close >= a.ma60 ? '在季線之上' : '在季線之下') : ''}。`]},
+    {t: '說明', items: ['這張卡片依美國證管會（SEC EDGAR）公開財報數字自動產生，季度為日曆季（公司只申報全年的第四季可能缺），沒有閱讀法說會或新聞，僅供參考。']}];
+  return {code: o.code, name: o.name, mk: 'us', fund: {cur: 'USD', frames: true, quarters: qs, bal: {debt_ratio: it.d}, cf: null}, an: {kind: 'stock', auto: true, updated: cIso(new Date()),
+    basis: `${q.q} SEC 財報（自動判讀）`, light, verdict: V[light], summary: `${q.q} 營收年增 ${sg(q.rev_yoy)}，毛利率 ${p1(q.gm)}，EPS ${q.eps == null ? '—' : q.eps.toFixed(2) + ' 美元'}。`, sections: sec}};
 }
 function b64e(s) { return btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
 function b64d(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return decodeURIComponent(escape(atob(s))); }

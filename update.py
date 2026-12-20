@@ -1251,6 +1251,12 @@ def main():
     for asset in ("manifest.webmanifest", "sw.js", "icon.svg", "icon-192.png", "icon-512.png"):
         if os.path.exists(os.path.join(BASE, asset)):
             shutil.copy(os.path.join(BASE, asset), os.path.join(PUBLIC_DIR, asset))
+    # 美股全市場財報（給網頁上自己加入的美股用，只在開啟時才下載）
+    try:
+        import us_fund
+        us_fund.build_frames(os.path.join(PUBLIC_DIR, "us_fund.json"), log=log)
+    except Exception as e:
+        log("美股全市場財報失敗：", e)
     log("公開版：", os.path.join(PUBLIC_DIR, "index.html"))
     log("\n資料來源狀態：")
     for s in data["sources"]:

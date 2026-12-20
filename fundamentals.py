@@ -111,12 +111,36 @@ def build(tw_out, us_out, log=print, src=None):
     """依 analysis.json 有寫分析的股票產生財報健診資料。"""
     an = load_analysis()
     items = []
+    US_ETF = {"VOO", "QQQ", "SPY", "VT", "VTI", "BND", "SCHD", "IVV", "DIA", "SMH", "SOXX", "TLT"}
+    try:
+        import us_fund
+        _tick = us_fund.tickers()
+    except Exception as e:
+        us_fund, _tick = None, None
+        if src:
+            src("SEC EDGAR 美股財報", False, str(e))
     for o in tw_out + us_out:
         a = an.get(o["code"])
-        if not a:   # 沒有文字分析：網頁顯示「尚無分析」，不要空白
-            items.append({"code": o["code"], "name": o["name"], "mk": "tw" if o in tw_out else "us", "an": None, "fund": None})
+        mk = "tw" if o in tw_out else "us"
+        rec = {"code": o["code"], "name": o["name"], "mk": mk, "an": a, "fund": None}
+        is_etf = (a or {}).get("kind") == "etf" or o["code"].startswith("00") or o["code"] in US_ETF
+        if mk == "us" and not is_etf and us_fund and _tick:
+            try:
+                rec["fund"] = us_fund.fetch_us_fund(o["code"], _tick)
+                if src:
+                    src("SEC EDGAR 美股財報（財報健診）", True)
+            except Exception as e:
+                log("   美股財報抓取失敗", o["code"], e)
+                if src:
+                    src("SEC EDGAR 美股財報（財報健診）", False, "%s：%s" % (o["code"], e))
+        if not a:   # 沒有文字分析：網頁顯示「尚無分析」（有財報數字就一併顯示），不要空白
+            if mk == "tw" and not is_etf:
+                try:
+                    rec["fund"] = fetch_tw_fund(o["code"])
+                except Exception:
+                    pass
+            items.append(rec)
             continue
-        rec = {"code": o["code"], "name": o["name"], "mk": "tw" if o in tw_out else "us", "an": a, "fund": None}
         if rec["mk"] == "tw" and a.get("kind") != "etf":
             try:
                 rec["fund"] = fetch_tw_fund(o["code"])
