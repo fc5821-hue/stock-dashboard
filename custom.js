@@ -214,6 +214,41 @@ async function loadCustom() {
     DATA.sources.push({name: 'FinMind（網頁自選股，瀏覽器即時抓取）', ok, fail: res.length - ok, notes: res.filter(r => !r[1].a).map(r => r[0].code)});
   }
 }
+// ----- 股票搜尋（代號或名稱都可以） -----
+const US_ZH = {AAPL: '蘋果', MSFT: '微軟', NVDA: '輝達', TSLA: '特斯拉', GOOGL: '谷歌 Google Alphabet', GOOG: '谷歌 Google', AMZN: '亞馬遜', META: '臉書 Meta',
+  AVGO: '博通', TSM: '台積電ADR', AMD: '超微', INTC: '英特爾', NFLX: '網飛', 'BRK.B': '波克夏', KO: '可口可樂', MCD: '麥當勞', DIS: '迪士尼', SBUX: '星巴克',
+  NKE: '耐吉 Nike', COST: '好市多', WMT: '沃爾瑪', JPM: '摩根大通', QCOM: '高通', ORCL: '甲骨文', MU: '美光', PLTR: '帕蘭提爾', ARM: '安謀', SMCI: '美超微',
+  ASML: '艾司摩爾', LLY: '禮來', NVO: '諾和諾德', V: 'Visa', MA: '萬事達', PG: '寶僑', JNJ: '嬌生', PFE: '輝瑞', XOM: '埃克森美孚', UNH: '聯合健康',
+  CRM: 'Salesforce', ADBE: 'Adobe', UBER: 'Uber', ABNB: 'Airbnb', BA: '波音', SPY: '標普500 ETF', VOO: '標普500 ETF', IVV: '標普500 ETF', QQQ: '那斯達克100 ETF',
+  VTI: '美國全市場 ETF', VT: '全世界股票 ETF', SOXX: '費城半導體 ETF', SMH: '半導體 ETF', TLT: '美國長天期公債 ETF', BND: '美國債券 ETF', SCHD: '美國高股息 ETF', VYM: '美國高股息 ETF', DIA: '道瓊 ETF'};
+let USINFO = null;
+async function usInfo() {
+  if (USINFO) return USINFO;
+  try { const c = JSON.parse(localStorage.getItem('fmUsInfo') || 'null'); if (c && c.t > Date.now() - 14 * 864e5) return (USINFO = c.m); } catch (e) {}
+  const rows = await fm('USStockInfo');
+  USINFO = rows.filter(r => r.stock_id && r.stock_name).map(r => [r.stock_id, r.stock_name.replace(/ (Common Stock|Class [A-C] Common Stock|Ordinary Shares|American Depositary Shares).*$/i, '')]);
+  try { localStorage.setItem('fmUsInfo', JSON.stringify({t: Date.now(), m: USINFO})); } catch (e) {}
+  return USINFO;
+}
+async function searchStocks(q) {
+  q = q.trim(); if (!q) return [];
+  const Q = q.toUpperCase(), out = [], seen = new Set();
+  const push = (mk, code, name) => { const k = mk + code; if (!seen.has(k) && out.length < 12) { seen.add(k); out.push({mk, code, name}); } };
+  await twInfo('2330').catch(() => null);
+  const tw = Object.entries(TWINFO || {}).filter(([c]) => c === Q || (c.length <= 5 && !/^02/.test(c)) || /^00\d{3}[A-Z]?$/.test(c));
+  for (const [c, v] of tw) if (c === Q) push('tw', c, v[0]);
+  for (const [c, v] of tw) if (v[0] === q) push('tw', c, v[0]);
+  for (const [c, v] of tw) if (c.startsWith(Q) || v[0].startsWith(q)) push('tw', c, v[0]);
+  for (const [c, z] of Object.entries(US_ZH)) if (c === Q || z.toUpperCase().includes(Q)) push('us', c, z.split(' ')[0]);
+  for (const [c, v] of tw) if (v[0].includes(q)) push('tw', c, v[0]);
+  if (/[A-Za-z]/.test(q) && out.length < 12) {
+    const us = await usInfo().catch(() => []);
+    for (const [c, n] of us) if (c === Q) push('us', c, n);
+    for (const [c, n] of us) if (c.startsWith(Q) && c.length <= Q.length + 1) push('us', c, n);
+    for (const [c, n] of us) if (n.toUpperCase().includes(Q)) push('us', c, n);
+  }
+  return out;
+}
 // ----- 管理自選股視窗 -----
 function openWatchMgr() {
   const w = cwLoad(), box = document.getElementById('wmbox');
@@ -221,9 +256,9 @@ function openWatchMgr() {
     <td>${kind === 'def' ? `<label><input type="checkbox" data-hide="${code}" ${w.hide.includes(code) ? '' : 'checked'}> 顯示</label>` : `<button class="btn wdel" data-mk="${mk}" data-code="${code}">刪除</button>`}</td></tr>`;
   const defN = c => ((window.__ORIG || {})[c] || '');
   box.innerHTML = `<h3>⚙️ 管理自選股</h3>
-    <div class="wadd"><select id="w_mk"><option value="tw">台股</option><option value="us">美股</option></select>
-      <input id="w_code" placeholder="代號，例如 2603、00878、AAPL" autocomplete="off"><input id="w_name" placeholder="名稱（可空白）"><button class="btn wprim" id="w_add">＋ 加入</button></div>
-    <div class="wtip">台股填數字代號（上市、上櫃、ETF 都可以），美股填英文代號。新增的股票由瀏覽器即時抓資料（FinMind），只存在這台裝置；台股個股會自動產生財報健診（數字判讀）。</div>
+    <div class="wadd"><input id="w_q" placeholder="輸入股票名稱或代號，例如 長榮、國泰永續、蘋果、2603" autocomplete="off"></div>
+    <div id="w_res" class="wres"></div>
+    <div class="wtip">打幾個字就會跳出建議，點一下就加入。台股（上市、上櫃、ETF）、美股都可以；美股可打中文常用名（蘋果、輝達…）或英文。新增的股票由瀏覽器即時抓資料（FinMind），只存在這台裝置，並會自動產生財報健診。</div>
     <div style="max-height:46vh;overflow-y:auto"><table class="wtab">${DEFAULTS.tw.map(c => row('tw', c, defN(c), 'def')).join('')}${DEFAULTS.us.map(c => row('us', c, defN(c), 'def')).join('')}
       ${w.add.map(x => row(x.mk, x.code, x.name, 'add')).join('')}</table></div>
     <div class="wsync"><b>📱 同步到其他裝置</b><div class="wtip" style="margin:4px 0 8px">把這台裝置的自選股、持股、手續費設定做成一個連結，用另一支手機或電腦打開就會匯入。連結內含持股資料，只傳給自己。</div>
@@ -232,17 +267,22 @@ function openWatchMgr() {
     <div class="wacts"><button class="btn" id="w_close">取消</button><button class="btn wprim" id="w_save">儲存並重新整理</button></div>`;
   document.getElementById('wm').style.display = 'flex';
   const cur = cwLoad();
-  box.querySelector('#w_add').onclick = () => {
-    const mk = box.querySelector('#w_mk').value; let code = box.querySelector('#w_code').value.trim().toUpperCase(); const name = box.querySelector('#w_name').value.trim();
-    if (!code) return;
-    if (mk === 'tw' && !/^[0-9A-Z]{4,6}$/.test(code)) { alert('台股代號格式不正確'); return; }
-    if (mk === 'us' && !/^[A-Z.\-]{1,6}$/.test(code)) { alert('美股代號格式不正確'); return; }
-    if ((mk === 'tw' ? DEFAULTS.tw : DEFAULTS.us).includes(code)) { cur.hide = cur.hide.filter(c => c !== code); }
+  const addIt = (mk, code, name) => {
+    if ((mk === 'tw' ? DEFAULTS.tw : DEFAULTS.us).includes(code)) cur.hide = cur.hide.filter(c => c !== code);
     else if (!cur.add.some(x => x.mk === mk && x.code === code)) cur.add.push({mk, code, name});
     cwSave(cur); openWatchMgr();
   };
-  box.querySelector('#w_code').onkeydown = e => { if (e.key === 'Enter') box.querySelector('#w_add').click(); };
-  box.querySelector('#w_mk').onchange = e => { box.querySelector('#w_code').placeholder = e.target.value === 'tw' ? '代號，例如 2603、00878' : '代號，例如 AAPL、GOOGL'; };
+  const qi = box.querySelector('#w_q'), res = box.querySelector('#w_res'); let seq = 0;
+  qi.oninput = async () => {
+    const my = ++seq, q = qi.value; if (!q.trim()) { res.innerHTML = ''; return; }
+    res.innerHTML = '<div class="wtip">搜尋中…</div>';
+    const r = await searchStocks(q); if (my !== seq) return;
+    res.innerHTML = r.length ? r.map(x => `<button class="wopt" data-mk="${x.mk}" data-code="${x.code}" data-name="${String(x.name).replace(/"/g, '')}"><span>${x.mk === 'tw' ? '台股' : '美股'}</span><b>${x.code}</b> ${x.name}</button>`).join('')
+      : '<div class="wtip">找不到符合的股票，換個關鍵字試試。</div>';
+    res.querySelectorAll('.wopt').forEach(b => b.onclick = () => addIt(b.dataset.mk, b.dataset.code, b.dataset.mk === 'us' && US_ZH[b.dataset.code] ? b.dataset.name : (b.dataset.mk === 'tw' ? b.dataset.name : b.dataset.code)));
+  };
+  qi.onkeydown = e => { if (e.key === 'Enter') { const f = res.querySelector('.wopt'); if (f) f.click(); } };
+  setTimeout(() => qi.focus(), 50);
   box.querySelectorAll('.wdel').forEach(b => b.onclick = () => { cur.add = cur.add.filter(x => !(x.mk === b.dataset.mk && x.code === b.dataset.code)); cwSave(cur); openWatchMgr(); });
   box.querySelector('#w_sync').onclick = async () => {
     const u = syncLink(), inp = box.querySelector('#w_link'), ln = box.querySelector('#w_line');
