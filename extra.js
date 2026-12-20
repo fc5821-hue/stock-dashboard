@@ -52,11 +52,13 @@ async function extraDetail(x) {
   el.innerHTML = `<div class="two" style="margin-top:16px">
     <div class="box"><h3>🔔 我的到價提醒<small>符合時會出現在「今日提醒」</small></h3><div id="xalert"></div></div>
     <div class="box"><h3>💰 估值區間<small>本益比歷史位置</small></h3><div id="xval"><p class="xdim">計算中…</p></div></div></div>
-    <div class="box" style="margin-top:16px"><h3>📈 回測勝率<small>過去發生同樣情況後，股價表現如何（近 5 年）</small></h3><div id="xbt"><p class="xdim">計算中…</p></div></div>`;
+    <div class="box" style="margin-top:16px"><h3>📈 回測勝率<small>過去發生同樣情況後，股價表現如何（近 5 年）</small></h3><div id="xbt"><p class="xdim">計算中…</p></div></div>
+    <div class="box" style="margin-top:16px"><h3>💵 單筆投入 vs 定期定額<small>同樣的錢，一次買進和每月分批買進差多少</small></h3><div id="xdca"><p class="xdim">計算中…</p></div></div>`;
   renderAlertForm(x, mk);
   if (mk === 'tw' && !etf) valuation(x).catch(e => { document.getElementById('xval').innerHTML = `<p class="xdim">無法計算：${e.message}</p>`; });
   else document.getElementById('xval').innerHTML = `<p class="xdim">${etf ? 'ETF' : '美股'}沒有可用的本益比歷史資料，這項不適用。可以參考「距 52 週高低點」判斷位置。</p>`;
-  backtest(x, mk).catch(e => { document.getElementById('xbt').innerHTML = `<p class="xdim">無法計算：${e.message}</p>`; });
+  backtest(x, mk).catch(e => { document.getElementById('xbt').innerHTML = `<p class="xdim">無法計算：${e.message}</p>`;
+    const d = document.getElementById('xdca'); if (d) d.innerHTML = `<p class="xdim">無法計算：${e.message}</p>`; });
 }
 function renderAlertForm(x, mk) {
   const L = maLoad(), r = L.find(z => z.mk === mk && z.code === x.code) || {}, box = document.getElementById('xalert'), g = ghRepo();
@@ -93,9 +95,47 @@ async function valuation(x) {
     ${bands.map(([n, pe]) => { const p = eps * pe; return `<tr><td>${n}</td><td>${pe.toFixed(1)} 倍</td><td>${xp(p)}</td><td class="${xc(p - close)}">${xs((p / close - 1) * 100)}</td></tr>`; }).join('')}</tbody></table>
     <p class="xdim">以近四季每股盈餘（約 ${eps.toFixed(2)} 元）乘上歷史本益比的 20%／50%／80% 分位數。獲利變化大時（景氣循環股）參考性較低。</p>`;
 }
+// ----- 單筆 vs 定期定額：每月第一個交易日投入固定金額；單筆＝把同樣總額在第一天一次買進 -----
+function dcaSim(D, C, amount) {
+  if (!(amount > 0) || D.length < 2 || D.length !== C.length) return null;
+  const starts = D.map((d, i) => i === 0 || d.slice(0, 7) !== D[i - 1].slice(0, 7) ? i : -1).filter(i => i >= 0);
+  const cash = amount * starts.length, last = C[C.length - 1];
+  const lumpSh = cash / C[0], dcaSh = starts.reduce((s, i) => s + amount / C[i], 0);
+  let pk = 0, dd = 0, sh = 0, inv = 0, k = 0, worst = 0;            // 定期定額過程中「帳面最大虧損」
+  for (let i = 0; i < C.length; i++) { if (starts[k] === i) { sh += amount / C[i]; inv += amount; k++; } worst = Math.min(worst, (sh * C[i] / inv - 1) * 100); pk = Math.max(pk, C[i]); dd = Math.min(dd, (C[i] / pk - 1) * 100); }
+  return {start: D[0], end: D[D.length - 1], months: starts.length, cash, lump: lumpSh * last, dca: dcaSh * last, avg: cash / dcaSh, p0: C[0], last, lumpWorst: dd, dcaWorst: worst};
+}
+function dcaBox(x, mk, D, C) {
+  const box = document.getElementById('xdca'); if (!box) return;
+  if (C.length < 60) { box.innerHTML = '<p class="xdim">歷史資料不足，無法比較。</p>'; return; }
+  const key = 'dcaAmt_' + mk, cur = mk === 'tw' ? 'NT$' : 'US$';
+  const amt0 = +localStorage.getItem(key) || (mk === 'tw' ? 5000 : 200);
+  box.innerHTML = `<div class="xdca"><label>每月投入 ${cur} <input id="xd_amt" type="number" min="1" step="any" inputmode="decimal" value="${amt0}"></label>
+    <label>期間 <select id="xd_yr" style="background:var(--bg2);border:1px solid var(--line2);color:var(--text);border-radius:5px;padding:5px 7px;font:inherit"><option value="1">近 1 年</option><option value="3">近 3 年</option><option value="5" selected>近 5 年</option></select></label></div><div id="xd_out"></div>`;
+  const f = v => cur + (+v.toFixed(mk === 'tw' ? 0 : 2)).toLocaleString('en-US');
+  const draw = () => {
+    const amt = parseFloat(document.getElementById('xd_amt').value), yr = +document.getElementById('xd_yr').value;
+    const from = new Date(new Date(D[D.length - 1]) - yr * 365.25 * 864e5).toISOString().slice(0, 10);
+    let i0 = D.findIndex(d => d >= from); if (i0 < 0) i0 = 0;
+    const v = dcaSim(D.slice(i0), C.slice(i0), amt), out = document.getElementById('xd_out');
+    if (!v) { out.innerHTML = '<p class="xdim">請輸入大於 0 的金額。</p>'; return; }
+    if (amt > 0) localStorage.setItem(key, amt);
+    const rl = (v.lump / v.cash - 1) * 100, rd = (v.dca / v.cash - 1) * 100, win = v.lump >= v.dca ? '單筆投入' : '定期定額';
+    const short = D[0] > from ? `（資料只從 ${v.start} 開始）` : '';
+    out.innerHTML = `<p>${v.start} ～ ${v.end}${short}，共 ${v.months} 個月、總投入 <b class="num">${f(v.cash)}</b>：這段期間 <b>${win}</b> 結果較好，差 <b class="num">${f(Math.abs(v.lump - v.dca))}</b>。</p>
+      <div class="xdgrid num">
+        <div class="kv"><div class="k">單筆：第一天全部買進</div><div class="v ${xc(rl)}">${f(v.lump)}<small>${xs(rl)}</small></div><div class="xdim" style="font-size:13px">買在 ${xp(v.p0)}；期間股價最大回撤 ${v.lumpWorst.toFixed(1)}%</div></div>
+        <div class="kv"><div class="k">定期定額：每月 ${f(amt)}</div><div class="v ${xc(rd)}">${f(v.dca)}<small>${xs(rd)}</small></div><div class="xdim" style="font-size:13px">平均成本 ${xp(v.avg)}；期間最大帳面虧損 ${v.dcaWorst.toFixed(1)}%</div></div>
+        <div class="kv"><div class="k">現價</div><div class="v">${xp(v.last)}</div><div class="xdim" style="font-size:13px">資料日 ${v.end}</div></div></div>
+      <p class="xdim">定期定額每月第一個交易日以收盤價買進；單筆＝把同樣的總額在第一天一次買進。假設可買零股、未計手續費與稅${mk === 'tw' ? '，台股收盤價未還原配息（不含股利再投入）' : '，美股以還原配息後價格計算'}。長期上漲的股票通常單筆較好、先跌後漲時定期定額較好，但定期定額中途的帳面虧損通常較小。過去結果不代表未來。</p>`;
+  };
+  document.getElementById('xd_amt').oninput = draw; document.getElementById('xd_yr').onchange = draw; draw();
+}
 async function backtest(x, mk) {
   const raw = mk === 'tw' ? await fm('TaiwanStockPrice', x.code, cDaysAgo(5 * 365 + 120)) : await fm('USStockPrice', x.code, cDaysAgo(5 * 365 + 120));
-  const C = mk === 'tw' ? raw.filter(r => r.close > 0).map(r => r.close) : raw.filter(r => r.Close > 0).map(r => r.Adj_Close || r.Close);
+  const ok = mk === 'tw' ? raw.filter(r => r.close > 0) : raw.filter(r => r.Close > 0);
+  const C = mk === 'tw' ? ok.map(r => r.close) : ok.map(r => r.Adj_Close || r.Close);
+  try { dcaBox(x, mk, ok.map(r => String(r.date).slice(0, 10)), C); } catch (e) { document.getElementById('xdca').innerHTML = `<p class="xdim">無法計算：${e.message}</p>`; }
   const box = document.getElementById('xbt');
   if (C.length < 300) { box.innerHTML = '<p class="xdim">歷史資料不足（上市未滿約 1 年半），無法回測。</p>'; return; }
   const m20 = cSma(C, 20), m60 = cSma(C, 60), H = [];

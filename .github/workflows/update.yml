@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["watchlist.json", "analysis.json", "template.html", "update.py", "fundamentals.py", "manual.html", "custom.js", "extra.js", "alerts.json"]
+    paths: ["watchlist.json", "analysis.json", "template.html", "update.py", "fundamentals.py", "manual.html", "custom.js", "extra.js", "alerts.json", "sw.js", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png"]
 
 permissions:
   contents: write

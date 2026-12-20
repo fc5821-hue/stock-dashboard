@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>台股・美股觀察儀表板</title>
+<!--__PWA__-->
 <style>
 :root{
   --bg:#0b1626; --bg2:#0f1e33; --card:#13243d; --card2:#182c4a; --line:#24405f; --line2:#2f5078;
@@ -224,6 +225,26 @@ table.inst td{text-align:right;padding:5px 10px;border-bottom:1px solid rgba(36,
   .hedit td:nth-child(3)::before{content:'股數';color:var(--sub);font-size:12px}.hedit td:nth-child(4)::before{content:'平均成本';color:var(--sub);font-size:12px}
   .hedit td:nth-child(3){grid-column:1/2}.hedit td:nth-child(4){grid-column:2/3}.hedit td:nth-child(5){grid-row:1;grid-column:3}
 }
+/* 總覽摘要、股利現金流、風險 */
+.homesum{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.homesum .kv .v{font-size:22px}.homesum .kv .v small{display:block;margin:2px 0 0;white-space:normal}
+.alloc{display:flex;overflow:hidden;height:10px;border-radius:6px;background:var(--line);margin:12px 0 6px}.alloc span{display:block;height:100%}
+.allocl{display:flex;gap:16px;flex-wrap:wrap;color:var(--sub);font-size:13.5px}.allocl i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.homenote{color:var(--dim);font-size:13px;margin-top:8px}.homenote a{color:var(--accent);cursor:pointer}
+.divsum{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}.divsum .kv .v small{display:block;margin:2px 0 0;white-space:normal}
+.divtab{width:100%;border-collapse:collapse;font-size:15px}.divtab th,.divtab td{padding:9px 12px;text-align:right;border-bottom:1px solid rgba(36,64,95,.6);white-space:nowrap}
+.divtab th{color:var(--sub);font-weight:500}.divtab th:first-child,.divtab td:first-child{text-align:left}
+.divtab tbody tr[data-code]{cursor:pointer}.divtab tbody tr[data-code]:hover{background:var(--card2)}
+.rnote{color:var(--dim);font-size:13px;margin:6px 2px 0;line-height:1.6}
+.xdca{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin:4px 0 10px;color:var(--sub)}
+.xdca input{width:110px;background:var(--bg2);border:1px solid var(--line2);color:var(--text);border-radius:5px;padding:5px 7px;font:inherit}
+.xdgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+@media (max-width:1000px){.homesum{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:700px){
+  .homesum .kv .v{font-size:19px}.homesum .kv{padding:9px 12px}
+  .divsum{grid-template-columns:1fr 1fr}.divsum .kv:first-child{grid-column:1/3}.divtab{font-size:14px}.divtab th,.divtab td{padding:7px 8px}
+  .xdgrid{grid-template-columns:1fr}
+}
 </style>
 </head>
 <body>
@@ -245,6 +266,10 @@ table.inst td{text-align:right;padding:5px 10px;border-bottom:1px solid rgba(36,
   </div>
 </header>
 <main class="wrap">
+  <section data-s="all">
+    <h2 class="sec">資產摘要<span class="hint">依最新收盤價、以新台幣計算</span></h2>
+    <div id="homesum"></div>
+  </section>
   <section data-s="all tw us">
     <h2 class="sec">今日提醒<span class="hint">依最新收盤資料自動判斷</span></h2>
     <div class="panel alerts" id="alerts"></div>
@@ -252,6 +277,10 @@ table.inst td{text-align:right;padding:5px 10px;border-bottom:1px solid rgba(36,
   <section data-s="all hold" id="holdsec">
     <h2 class="sec">我的持股<span class="hint">依最新收盤價計算・點列可看個股</span></h2>
     <div id="hold"></div>
+  </section>
+  <section data-s="hold" id="divsec">
+    <h2 class="sec">股利現金流估算<span class="hint">以近 12 個月配息推估未來一年・僅供參考</span></h2>
+    <div id="hdiv"></div>
   </section>
   <section data-s="all tw">
     <h2 class="sec">台股自選<span class="hint" id="twhint"></span></h2>
@@ -464,7 +493,7 @@ function bindEditor() {
     shares: parseFloat(tr.querySelector('.h_sh').value) || 0, avg_cost: parseFloat(tr.querySelector('.h_cost').value) || 0}));
   $('#h_add').onclick = () => { const l = collect(); l.push({mk: 'tw', code: '', shares: '', avg_cost: ''}); HOLD.list = l; renderHold(); };
   $('#h_save').onclick = () => { const l = collect().filter(x => x.code && x.shares > 0);
-    localStorage.setItem('myHold', JSON.stringify(l)); HOLD = loadLocalHold(); PORT = portSeries(); renderHold(); renderBench(); };
+    localStorage.setItem('myHold', JSON.stringify(l)); HOLD = loadLocalHold(); PORT = portSeries(); renderHold(); renderBench(); renderHome(); renderDiv(); };
 }
 function renderHold() {
   const el = $('#hold');
@@ -519,7 +548,64 @@ function renderHold() {
   el.querySelectorAll('.feebar input').forEach(i => i.onchange = save);
   $('#f_reset').onclick = () => { FEE = Object.assign({}, FEE_DEF); localStorage.removeItem('feeCfg'); renderHold(); };
 }
-renderHold();
+// ---------- 總覽：資產摘要（總市值、最大單一持股、美股佔比、提醒檔數）
+function renderHome() {
+  const el = $('#homesum'); if (!el) return;
+  const rows = HOLD && HOLD.rows ? HOLD.rows : [];
+  if (rows.length) applyFees();
+  const valued = rows.filter(r => r.mv_twd != null && r.mv_twd > 0);
+  const sum = valued.reduce((s, r) => s + r.mv_twd, 0), complete = rows.length > 0 && valued.length === rows.length && sum > 0;
+  const by = {};
+  for (const r of valued) { const k = r.mk + ':' + r.code; by[k] = by[k] || {name: r.name || r.code, code: r.code, v: 0}; by[k].v += r.mv_twd; }
+  const top = Object.values(by).sort((a, b) => b.v - a.v)[0];
+  const usV = valued.filter(r => r.mk === 'us').reduce((s, r) => s + r.mv_twd, 0);
+  const us = sum ? usV / sum * 100 : null, topP = top && sum ? top.v / sum * 100 : null;
+  const ready = ALL.filter(x => x.a), flagged = ready.filter(x => x.a.alerts && x.a.alerts.length).length;
+  const ex = HOLD && HOLD.example ? '（範例）' : '';
+  const none = !rows.length;
+  let h = `<div class="homesum">
+    ${kv('持股總市值' + ex, none ? '—' : 'NT$' + fmon(sum, 'tw'), '', none ? '尚未輸入持股' : `${valued.length} / ${rows.length} 檔有報價${complete ? '' : '（部分缺價）'}`)}
+    ${kv('最大單一持股', topP == null ? '—' : topP.toFixed(1) + '%', topP != null && topP >= 40 ? 'up' : '', top ? esc(top.name) + (topP >= 40 ? '・集中度偏高' : '') : '佔總市值比例')}
+    ${kv('美股佔比', us == null ? '—' : us.toFixed(1) + '%', '', HOLD && HOLD.fx ? `以 USD/TWD ${HOLD.fx.toFixed(2)} 換算` : '美股以目前匯率換算')}
+    ${kv('今日有提醒', flagged + ' 檔', flagged ? 'up' : '', `自選 ${ready.length} 檔中觸發提醒條件`)}</div>`;
+  if (us != null && sum) h += `<div class="alloc" title="台股／美股市值比例"><span style="width:${(100 - us).toFixed(2)}%;background:#e8b04a"></span><span style="width:${us.toFixed(2)}%;background:#4fa3e0"></span></div>
+    <div class="allocl"><span><i style="background:#e8b04a"></i>台股 ${(100 - us).toFixed(1)}%　NT$${fmon(sum - usV, 'tw')}</span><span><i style="background:#4fa3e0"></i>美股 ${us.toFixed(1)}%　NT$${fmon(usV, 'tw')}</span></div>`;
+  h += `<div class="homenote">${none ? (PUBLIC ? '到「<a data-go="hold">我的持股</a>」輸入股數與成本後，這裡會顯示市值與配置。資料只存在你的瀏覽器。' : '尚未建立 holdings.json。')
+    : '市值未扣賣出手續費與稅；單一持股超過 40% 會標示集中度偏高。詳細損益見「<a data-go="hold">我的持股</a>」。'}</div>`;
+  el.innerHTML = h;
+  el.querySelectorAll('a[data-go]').forEach(a => a.onclick = () => location.hash = a.dataset.go);
+}
+// ---------- 我的持股：股利現金流估算（近 12 個月配息 × 目前股數）
+function renderDiv() {
+  const el = $('#hdiv'); if (!el) return;
+  if (!HOLD) { $('#divsec').style.display = 'none'; $('#divsec').dataset.s = 'none'; return; }
+  const rows = (HOLD.rows || []).slice().sort((a, b) => (b.mv_twd || 0) - (a.mv_twd || 0));
+  if (!rows.length) { el.innerHTML = '<div class="panel empty">輸入持股後，這裡會估算一年大約會領到多少股利。</div>'; return; }
+  const list = rows.map(r => {
+    const x = ALL.find(a => a.mk === r.mk && a.code === r.code), v = x && x.val, rate = r.mk === 'tw' ? 1 : HOLD.fx;
+    let per = v && v.div_sum != null && isFinite(v.div_sum) ? v.div_sum : null, guess = false;
+    if (per == null && v && v.dy != null && r.price) { per = v.dy / 100 * r.price; guess = true; }   // 台股個股：證交所殖利率 × 現價回推每股配息
+    const est = per == null ? null : r.shares * per, twd = est == null || !rate ? null : est * rate;
+    return {r, n: v ? v.div_n : null, per, guess, est, twd, yoc: per != null && r.avg_cost > 0 ? per / r.avg_cost * 100 : null};
+  });
+  const known = list.filter(o => o.twd != null), total = known.reduce((s, o) => s + o.twd, 0);
+  const mv = known.reduce((s, o) => s + (o.r.mv_twd || 0), 0);
+  el.innerHTML = `<div class="divsum">
+    ${kv('預估一年股利（新台幣）', known.length ? 'NT$' + fmon(total, 'tw') : '—', '', `${known.length} / ${list.length} 檔有配息資料`)}
+    ${kv('平均每月', known.length ? 'NT$' + fmon(total / 12, 'tw') : '—', '', '實際依各公司發放月份')}
+    ${kv('持股殖利率', mv ? (total / mv * 100).toFixed(2) + '%' : '—', '', '預估股利 ÷ 市值')}</div>
+    <div class="panel" style="overflow-x:auto"><table class="divtab num"><thead><tr><th>標的</th><th>股數</th><th>近 12 個月<br>每股配息</th><th>預估一年股利</th><th>新台幣</th><th>成本殖利率</th></tr></thead><tbody>
+    ${list.map(o => `<tr data-code="${esc(o.r.code)}"><td><b>${esc(o.r.name)}</b> <span style="color:var(--sub);margin-left:4px">${esc(o.r.code)}</span></td>
+      <td>${o.r.shares.toLocaleString('en-US')}</td>
+      <td>${o.per == null ? '—' : o.per ? (o.r.mk === 'us' ? 'US$' : '') + o.per.toLocaleString('en-US', {maximumFractionDigits: o.guess ? 2 : 3}) + `<br><small style="color:var(--dim)">${o.guess ? '依殖利率推算' : (o.n || 0) + ' 次'}</small>` : '無配息'}</td>
+      <td>${o.est == null ? '—' : fmon(o.est, o.r.mk)}</td><td>${o.twd == null ? '—' : fmon(o.twd, 'tw')}</td>
+      <td>${o.yoc == null ? '—' : o.yoc.toFixed(2) + '%'}</td></tr>`).join('')}</tbody></table></div>
+    <div class="hfoot">這是估算：以每檔「近 12 個月實際配息」× 目前股數推估未來一年，不代表公司一定會照這個金額配發；配息政策改變、獲利增減時實際金額會不同。
+      未扣二代健保補充保費、股利所得稅、匯費；美股配息一般會先預扣 30% 稅。成本殖利率＝每股配息 ÷ 平均成本。配息紀錄取自 Yahoo Finance；標示「依殖利率推算」者為證交所／櫃買中心公布殖利率 × 現價。
+      ${HOLD.example ? '目前為範例持股。' : ''}</div>`;
+  el.querySelectorAll('tr[data-code]').forEach(tr => tr.onclick = () => location.hash = tr.dataset.code);
+}
+renderHold(); renderHome(); renderDiv();
 
 // ---------- sources
 $('#srcs').innerHTML = DATA.sources.map(s => `<div><span class="${s.fail && !s.ok ? 'bad' : 'ok'}">${s.fail && !s.ok ? '失敗' : '正常'}</span>　${esc(s.name)}　<span class="num">成功 ${s.ok}・失敗 ${s.fail}</span>${s.notes.length ? '　<span style="color:var(--dim)">' + esc(s.notes.join('；')) + '</span>' : ''}</div>`).join('')
@@ -781,6 +867,26 @@ function openDetail(code) {
       ${kv('我的持股', hd ? hd.shares.toLocaleString('en-US') + ' 股' : '未持有', '', hd ? '均價 ' + fp(hd.avg_cost, mk) : '')}
       ${kv('未實現損益', hd && hd.pnl != null ? fmon(hd.pnl, mk, 1) : '—', hd ? cls(hd.pnl) : '', hd && hd.ret != null ? fpct(hd.ret) : '')}
     </div>`;
+  // 風險：最大回撤、年化波動率（日報酬標準差 × √252）
+  const risk = (c, n) => {
+    const s = (c || []).slice(-(n + 1)).filter(v => v > 0 && isFinite(v));
+    if (s.length < Math.min(n + 1, 41)) return {dd: null, vol: null, n: 0};
+    let pk = s[0], dd = 0; const r = [];
+    s.forEach((p, i) => { pk = Math.max(pk, p); dd = Math.min(dd, (p / pk - 1) * 100); if (i) r.push(p / s[i - 1] - 1); });
+    const m = r.reduce((t, v) => t + v, 0) / r.length;
+    return {dd, vol: Math.sqrt(r.reduce((t, v) => t + (v - m) ** 2, 0) / (r.length - 1)) * Math.sqrt(252) * 100, n: s.length - 1};
+  };
+  const r60 = risk(a.series.c, 60), r1y = risk(a.series.c, 250), bx = benchOf(mk), b60 = bx ? risk(bx.c, 60) : {vol: null};
+  const y1 = r1y.n >= 240 ? '近 1 年' : `近 ${Math.max(1, Math.round(r1y.n / 21))} 個月`;
+  const fr = v => v == null ? '—' : v.toFixed(1) + '%', ratio = r60.vol && b60.vol ? r60.vol / b60.vol : null;
+  const riskHtml = `<div class="dgrid" style="margin-top:10px">
+      ${kv('60 日最大回撤', fr(r60.dd), r60.dd ? 'down' : '', '高點後最深跌幅')}
+      ${kv('60 日年化波動率', fr(r60.vol))}
+      ${kv(y1 + '最大回撤', fr(r1y.dd), r1y.dd ? 'down' : '')}
+      ${kv(y1 + '年化波動率', fr(r1y.vol))}
+      ${kv((bx ? bx.name : '大盤') + ' 60 日波動率', fr(b60.vol))}
+      ${kv('波動是大盤的', ratio == null ? '—' : ratio.toFixed(1) + ' 倍', ratio > 1.5 ? 'up' : '', ratio == null ? '' : ratio > 1.5 ? '起伏較大' : ratio < 0.8 ? '較穩' : '接近大盤')}
+    </div><div class="rnote">最大回撤＝期間內從最高點跌到之後最低點的幅度；年化波動率越高，代表股價起伏越大。以收盤價計算，台股未還原除權息，除息日前後會略為放大。</div>`;
   const vr = a.vol_ma20 ? a.vol / a.vol_ma20 : null;
   $('#dbox').innerHTML = `
     <div class="dhead"><div><div class="t1">${esc(x.name)}<span class="num">${esc(x.code)}</span></div>
@@ -809,6 +915,7 @@ function openDetail(code) {
       ${kv('均線排列', a.ma5 && a.ma20 && a.ma60 ? (a.ma5 > a.ma20 && a.ma20 > a.ma60 ? '多頭排列' : (a.ma5 < a.ma20 && a.ma20 < a.ma60 ? '空頭排列' : '糾結')) : '-')}
     </div>
     ${valHtml}
+    ${riskHtml}
     ${a.alerts.length ? `<div style="margin-top:14px">${a.alerts.map(t => `<span class="tag ${t.level}">${esc(t.text)}</span>`).join('')}</div>` : ''}
     ${instHtml}
     <div id="xbox"></div>`;
@@ -846,6 +953,9 @@ document.getElementById('wmbtn').onclick = openWatchMgr;
   APP();
   if (DATA.live) document.getElementById('meta').insertAdjacentHTML('beforeend', `<br><b style="color:#f0c674">● 盤中更新 ${DATA.live.time}</b>（延遲約 15～20 分鐘）`);
 })();
+// 加入主畫面（PWA）：只在公開版 https 註冊；service worker 採網路優先，資料不會舊
+if (location.protocol === 'https:' && 'serviceWorker' in navigator && DATA.public)
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(e => console.warn('PWA unavailable', e)));
 </script>
 </body>
 </html>

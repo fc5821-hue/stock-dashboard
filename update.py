@@ -946,6 +946,12 @@ def main():
         js += "\n" + f.read()
     tpl = tpl.replace("/*__CUSTOM__*/", js)
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    # 加入主畫面（PWA）只在公開版啟用；本機 file:// 版不掛 manifest
+    pwa = ('<link rel="manifest" href="./manifest.webmanifest"><meta name="theme-color" content="#0b1626">'
+           '<link rel="icon" href="./icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="./icon-192.png">'
+           '<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="股票儀表板">')
+    pub_tpl = tpl.replace("<!--__PWA__-->", pwa)
+    tpl = tpl.replace("<!--__PWA__-->", "")
     html = tpl.replace("/*__LWC__*/", lwc.replace("</script", "<\\/script")).replace("/*__DATA__*/null", payload)
     with open(OUTPUT, "w", encoding="utf-8") as f:
         f.write(html)
@@ -959,7 +965,7 @@ def main():
     ppay = json.dumps(pub, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     os.makedirs(PUBLIC_DIR, exist_ok=True)
     with open(os.path.join(PUBLIC_DIR, "index.html"), "w", encoding="utf-8") as f:
-        f.write(tpl.replace("/*__LWC__*/", lwc.replace("</script", "<\\/script")).replace("/*__DATA__*/null", ppay))
+        f.write(pub_tpl.replace("/*__LWC__*/", lwc.replace("</script", "<\\/script")).replace("/*__DATA__*/null", ppay))
     latest = {o["code"]: {"name": o["name"], "close": o["a"]["close"], "chg_pct": o["a"]["chg_pct"], "ma60": o["a"]["ma60"],
                           "date": o["a"]["date"]} for o in tw_out + us_out if o.get("a")}
     with open(os.path.join(PUBLIC_DIR, "latest.json"), "w", encoding="utf-8") as f:
@@ -967,6 +973,9 @@ def main():
     man = os.path.join(BASE, "manual.html")
     if os.path.exists(man):
         shutil.copy(man, os.path.join(PUBLIC_DIR, "manual.html"))
+    for asset in ("manifest.webmanifest", "sw.js", "icon.svg", "icon-192.png", "icon-512.png"):
+        if os.path.exists(os.path.join(BASE, asset)):
+            shutil.copy(os.path.join(BASE, asset), os.path.join(PUBLIC_DIR, asset))
     log("公開版：", os.path.join(PUBLIC_DIR, "index.html"))
     log("\n資料來源狀態：")
     for s in data["sources"]:
