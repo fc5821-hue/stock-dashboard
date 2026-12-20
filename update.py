@@ -941,7 +941,10 @@ def main():
     with open(TEMPLATE, encoding="utf-8") as f:
         tpl = f.read()
     with open(os.path.join(BASE, "custom.js"), encoding="utf-8") as f:
-        tpl = tpl.replace("/*__CUSTOM__*/", f.read())
+        js = f.read()
+    with open(os.path.join(BASE, "extra.js"), encoding="utf-8") as f:
+        js += "\n" + f.read()
+    tpl = tpl.replace("/*__CUSTOM__*/", js)
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     html = tpl.replace("/*__LWC__*/", lwc.replace("</script", "<\\/script")).replace("/*__DATA__*/null", payload)
     with open(OUTPUT, "w", encoding="utf-8") as f:
@@ -957,6 +960,10 @@ def main():
     os.makedirs(PUBLIC_DIR, exist_ok=True)
     with open(os.path.join(PUBLIC_DIR, "index.html"), "w", encoding="utf-8") as f:
         f.write(tpl.replace("/*__LWC__*/", lwc.replace("</script", "<\\/script")).replace("/*__DATA__*/null", ppay))
+    latest = {o["code"]: {"name": o["name"], "close": o["a"]["close"], "chg_pct": o["a"]["chg_pct"], "ma60": o["a"]["ma60"],
+                          "date": o["a"]["date"]} for o in tw_out + us_out if o.get("a")}
+    with open(os.path.join(PUBLIC_DIR, "latest.json"), "w", encoding="utf-8") as f:
+        json.dump(latest, f, ensure_ascii=False)
     man = os.path.join(BASE, "manual.html")
     if os.path.exists(man):
         shutil.copy(man, os.path.join(PUBLIC_DIR, "manual.html"))

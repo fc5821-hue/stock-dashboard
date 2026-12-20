@@ -1,0 +1,47 @@
+name: 盤中更新與到價提醒
+
+on:
+  schedule:
+    # 台股盤中：台灣時間 週一～五 09:00～13:45，每 15 分鐘（UTC 01:00～05:45）
+    - cron: "*/15 1-5 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      test_notify:
+        description: 寄一封測試通知
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: live
+  cancel-in-progress: true
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 抓盤中行情並檢查提醒
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PYTHONIOENCODING: utf-8
+          TEST_NOTIFY: ${{ inputs.test_notify }}
+        run: python live.py intraday
+      - name: 上傳盤中資料與提醒紀錄到 live 分支
+        if: always()
+        run: |
+          [ -d live_out ] || exit 0
+          cd live_out
+          git init -q -b live
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add -A
+          git commit -qm "live $(date -u +%FT%TZ)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" live

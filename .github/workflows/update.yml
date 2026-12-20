@@ -9,10 +9,11 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["watchlist.json", "analysis.json", "template.html", "update.py", "fundamentals.py", "manual.html", "custom.js"]
+    paths: ["watchlist.json", "analysis.json", "template.html", "update.py", "fundamentals.py", "manual.html", "custom.js", "extra.js", "alerts.json"]
 
 permissions:
-  contents: read
+  contents: write
+  issues: write
   pages: write
   id-token: write
 
@@ -41,6 +42,23 @@ jobs:
           TZ: Asia/Taipei
           PYTHONIOENCODING: utf-8
         run: python update.py
+      - name: 收盤後檢查到價提醒
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PYTHONIOENCODING: utf-8
+        run: python live.py close
+      - name: 上傳盤中資料與提醒紀錄到 live 分支
+        if: always()
+        run: |
+          [ -d live_out ] || exit 0
+          cd live_out
+          git init -q -b live
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add -A
+          git commit -qm "live $(date -u +%FT%TZ)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" live
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

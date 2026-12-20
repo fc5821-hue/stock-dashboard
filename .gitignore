@@ -11,3 +11,5 @@ sched_log.txt
 每日更新.cmd
 網頁說明書.html
 t_*.py
+live_out/
+_site/
