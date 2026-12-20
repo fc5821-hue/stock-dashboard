@@ -93,6 +93,7 @@ h2.sec .hint{font-size:14px;color:var(--sub);font-weight:400}
 .light.red{background:rgba(239,83,80,.18);color:#f28b89}.light.red i{background:#ef5350}
 .hc .basis{color:var(--dim);font-size:13px;margin-left:auto}
 .hc .hsrc{color:var(--dim);font-size:12px}
+.slowbox{margin:10px 0 4px;padding:8px 12px;border:1px solid rgba(240,198,116,.45);background:rgba(240,198,116,.07);border-radius:6px;font-size:14px;color:#f0d9a0}.slowbox b{color:#f0c674}.slowbox .hsrc{margin-top:4px}
 .disc{text-align:center;font-size:12.5px;color:#f0c674;background:rgba(240,198,116,.08);border-top:1px solid rgba(240,198,116,.2);padding:4px 10px}
 .hc .sum{margin:12px 0 6px;font-size:15.5px;line-height:1.7}
 .hc h4{margin:14px 0 4px;font-size:15px;color:var(--ma20)}
@@ -640,6 +641,36 @@ $('#srcs').innerHTML = DATA.sources.map(s => `<div><span class="${s.fail && !s.o
   const p1 = v => v == null ? '—' : v.toFixed(1) + '%';
   const ps = v => v == null ? '—' : Math.abs(v) > 999 ? `<span class="${cls(v)}">${v > 0 ? '&gt;+999%' : '&lt;-999%'}</span>` : `<span class="${cls(v)}">${sign(v)}${v.toFixed(1)}%</span>`;
   const yiOf = f => v => v == null ? '—' : (v / 1e8).toLocaleString('zh-TW', {maximumFractionDigits: f && f.cur === 'USD' ? 1 : 0}) + (f && f.cur === 'USD' ? ' 億美元' : ' 億');
+  // 成長放緩提醒：看近幾季的趨勢，不只看單一季
+  const qIdx = q => { let m = /FY(\d{2,4})\s*Q(\d)/.exec(q || ''); if (m) return (+m[1] % 100 + 2000) * 4 + (+m[2]);
+    m = /(\d{4})\s*Q(\d)/.exec(q || ''); return m ? +m[1] * 4 + (+m[2]) : null; };
+  const f1 = v => (v > 0 ? '+' : '') + v.toFixed(0) + '%';
+  function slowFlags(f) {
+    const Q = (f && f.quarters || []).filter(q => q.rev != null), out = [];
+    if (Q.length < 3) return out;
+    // 1) 營收季增連續變慢（只用連續的季度）
+    const L = Q.slice(-4), seq = L.every((q, i) => i === 0 || (qIdx(q.q) != null && qIdx(q.q) - qIdx(L[i - 1].q) === 1));
+    if (seq && L.length === 4) {
+      const g = [1, 2, 3].map(i => (L[i].rev / L[i - 1].rev - 1) * 100);
+      if (g[0] > 0 && g[1] < g[0] && g[2] < g[1] && g[2] < g[0] * 0.6)
+        out.push(`營收成長連續放緩：季增 ${g.map(f1).join(' → ')}`);
+    }
+    // 2) 營收年增率連續 2 季下滑
+    const Y = Q.slice(-3).map(q => q.rev_yoy);
+    if (Y.every(v => v != null) && Y[1] < Y[0] && Y[2] < Y[1] && Y[0] - Y[2] >= 5)
+      out.push(`營收年增率連續 2 季下滑：${Y.map(f1).join(' → ')}`);
+    // 3) 毛利率停止上升／連續下滑
+    const G = Q.slice(-4).map(q => q.gm).filter(v => v != null);
+    if (G.length >= 3) {
+      const a = G[G.length - 3], b = G[G.length - 2], c = G[G.length - 1];
+      if (G.length === 4 && G[1] > G[0] && b > G[1] - 0.5 && b - G[0] >= 10 && c - b <= 1 && c - b > -2)
+        out.push(`毛利率停止上升：${G.map(v => v.toFixed(1) + '%').join(' → ')}，可能接近高點`);
+      else if (b < a && c < b && a - c >= 2)
+        out.push(`毛利率連續 2 季下滑：${[a, b, c].map(v => v.toFixed(1) + '%').join(' → ')}`);
+    }
+    return out;
+  }
+  const slowBox = f => { const s = slowFlags(f); return s.length ? `<div class="slowbox"><b>⚠️ 成長放緩提醒</b>${s.map(t => `<div>・${esc(t)}</div>`).join('')}<div class="hsrc">財報數字好不代表不會轉弱；景氣循環股常在獲利最好時股價先跌。程式依近幾季趨勢自動判斷，僅供參考。</div></div>` : ''; };
   $('#health').innerHTML = H.length ? H.map(h => {
     const f = h.fund, yi = yiOf(f);
     let tbl = '';
@@ -655,7 +686,7 @@ $('#srcs').innerHTML = DATA.sources.map(s => `<div><span class="${s.fail && !s.o
     }
     if (!h.an) return `<div class="hc"><div class="top"><b>${esc(h.name)}</b><span class="cd num">${esc(h.code)}</span>
       <span class="light" style="opacity:.7"><i style="background:#6b7d93"></i>尚無分析</span></div>
-      <div class="sum" style="color:var(--sub)">這檔股票還沒有文字分析，每週日更新時會補上。${tbl ? '下面是最新的財報數字。' : '可以先看個股頁的股價、法人、營收和估值資料。'}</div>${tbl}</div>`;
+      <div class="sum" style="color:var(--sub)">這檔股票還沒有文字分析，每週日更新時會補上。${tbl ? '下面是最新的財報數字。' : '可以先看個股頁的股價、法人、營收和估值資料。'}</div>${slowBox(f)}${tbl}</div>`;
     const a = h.an;
     const age = a.updated ? Math.floor((Date.now() - new Date(a.updated + 'T00:00:00')) / 864e5) : null;
     const stale = !a.auto && age != null && age > 100;
@@ -663,7 +694,7 @@ $('#srcs').innerHTML = DATA.sources.map(s => `<div><span class="${s.fail && !s.o
       <span class="light ${a.light}"><i></i>${esc(a.verdict || LT[a.light] || '')}</span>${a.auto ? '<span class="autob">自動判讀</span>' : ''}
       ${stale ? '<span class="autob" style="background:#7a2e2e;color:#ffd6d6">已過期，僅供參考</span>' : ''}
       <span class="basis">更新 ${esc(a.updated || '')}${stale ? `（${age} 天前）` : ''}｜依據：${esc(a.basis || '')}</span></div>
-      <div class="sum"${stale ? ' style="opacity:.75"' : ''}>${esc(a.summary || '')}</div>${tbl}
+      <div class="sum"${stale ? ' style="opacity:.75"' : ''}>${esc(a.summary || '')}</div>${slowBox(f)}${tbl}
       ${(a.sections || []).map(s => `<h4>${esc(s.t)}</h4><ul>${s.items.map(i => typeof i === 'string' ? `<li>${esc(i)}</li>`
         : `<li>${esc(i.t)}${i.src ? ` <span class="hsrc">（來源：${esc(i.src)}）</span>` : ''}</li>`).join('')}</ul>`).join('')}
       ${a.auto ? '' : '<div class="hsrc" style="margin-top:8px">文字分析由 AI（龍蝦助理）整理，未經專業審核，僅供參考。</div>'}</div>`;
