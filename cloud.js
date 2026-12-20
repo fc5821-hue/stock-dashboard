@@ -78,6 +78,7 @@ function cloudDisconnect() { CLOUD.url = ''; _lsDel.call(localStorage, 'cloudUrl
 function cloudPanel() {
   return `<div class="wsync"><b>☁️ Google 試算表（選用）</b>
     <div class="wtip" style="margin:4px 0 8px">連上自己的 Google 試算表後，持股、自選股、手續費、到價提醒會自動存到試算表，也可以直接在試算表裡改持股。手機、電腦貼同一個網址就會同步。設定方法見<a href="./manual.html#cloud" target="_blank">說明書</a>。</div>
+    <div style="margin:0 0 8px;padding:8px 10px;border:1px solid #c0392b;border-radius:6px;color:#ffb4a8;font-size:13px">⚠️ <b>網址等同鑰匙</b>：有這個網址的人就能讀取、修改你的持股，只留給自己，不要貼到群組或公開的地方。</div>
     ${CLOUD.url ? `<div class="wtip" style="margin-bottom:6px">${cloudBadge()}　${CLOUD.msg || ''}</div>
       <button class="btn" id="c_pull">重新從試算表讀取</button> <button class="btn" id="c_off">中斷連線</button>`
     : `<input id="c_url" placeholder="貼上 Apps Script 網頁應用程式網址（https://script.google.com/macros/s/…/exec）" style="width:100%;margin-bottom:6px">

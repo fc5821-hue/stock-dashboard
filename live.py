@@ -1,6 +1,6 @@
 """盤中更新＋Email 到價通知（給 GitHub Actions 用）
-python live.py intraday   台股盤中：抓證交所盤中行情 → live_out/intraday.json，並檢查 alerts.json
-python live.py close      每日收盤後：用 _site/latest.json 檢查 alerts.json（台股＋美股）
+python live.py intraday   台股盤中：抓證交所盤中行情 → live_out/intraday.json，並檢查到價提醒（Secret ALERTS_JSON，沒有才讀 alerts.json）
+python live.py close      每日收盤後：用 _site/latest.json 檢查到價提醒（台股＋美股）
 通知方式：在 GitHub 開一個 Issue 並 @ 帳號擁有者，GitHub 會寄通知信到帳號信箱。"""
 import json
 import os
@@ -132,18 +132,34 @@ def check(rules, prices, state, mode):
         when = "盤中 %s" % NOW.strftime("%H:%M") if mode == "intraday" else "%s 收盤" % NOW.strftime("%m/%d")
         notify("🔔 到價提醒（%s）%d 項" % (when, len(hits)),
                "\n".join(hits) + "\n\n資料來源：證交所盤中行情／每日收盤資料，延遲約 15～20 分鐘。僅供參考，非投資建議。\n"
-               "修改提醒條件：編輯專案裡的 `alerts.json`。")
+               "修改提醒條件：到專案 Settings → Secrets and variables → Actions 更新 `ALERTS_JSON`。")
     # 只保留 7 天內的紀錄
     cut = (NOW - timedelta(days=7)).strftime("%Y%m%d")
     return {k: v for k, v in state.items() if k[:8] >= cut}
 
 
+def load_rules():
+    """到價提醒條件：優先讀 GitHub Secret ALERTS_JSON（不公開），沒有才讀本機 alerts.json（不進 git）。"""
+    raw = (os.environ.get("ALERTS_JSON") or "").strip()
+    if raw:
+        try:
+            j = json.loads(raw)
+            rules = j.get("rules", []) if isinstance(j, dict) else j
+            print("到價提醒：使用 Secret ALERTS_JSON（%d 條）" % len(rules))
+            return rules
+        except Exception as e:
+            print("ALERTS_JSON 格式錯誤，改讀 alerts.json：", e)
+    rules = load_json(os.path.join(BASE, "alerts.json"), {}).get("rules", [])
+    print("到價提醒：使用 alerts.json（%d 條）" % len(rules))
+    return rules
+
+
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "intraday"
     os.makedirs(OUT, exist_ok=True)
-    rules = load_json(os.path.join(BASE, "alerts.json"), {}).get("rules", [])
+    rules = load_rules()
     if os.environ.get("TEST_NOTIFY") == "true":
-        notify("✅ 到價提醒測試", "這是測試通知。收到這封信，代表到價提醒的 Email 已經設定成功。之後符合 alerts.json 的條件時，會用同樣方式通知。")
+        notify("✅ 到價提醒測試", "這是測試通知。收到這封信，代表到價提醒的 Email 已經設定成功。之後符合提醒條件（Secret ALERTS_JSON）時，會用同樣方式通知。")
     state = remote_json("alert_state.json", {})
     intraday = remote_json("intraday.json", None)
     if mode == "intraday":

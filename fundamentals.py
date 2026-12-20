@@ -113,7 +113,8 @@ def build(tw_out, us_out, log=print, src=None):
     items = []
     for o in tw_out + us_out:
         a = an.get(o["code"])
-        if not a:
+        if not a:   # 沒有文字分析：網頁顯示「尚無分析」，不要空白
+            items.append({"code": o["code"], "name": o["name"], "mk": "tw" if o in tw_out else "us", "an": None, "fund": None})
             continue
         rec = {"code": o["code"], "name": o["name"], "mk": "tw" if o in tw_out else "us", "an": a, "fund": None}
         if rec["mk"] == "tw" and a.get("kind") != "etf":

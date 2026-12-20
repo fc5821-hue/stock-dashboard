@@ -14,3 +14,4 @@ t_*.py
 live_out/
 _site/
 cloud_url.txt
+alerts.json

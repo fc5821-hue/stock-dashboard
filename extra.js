@@ -68,12 +68,15 @@ function renderAlertForm(x, mk) {
     <label>單日跌超過 <input id="xa_dp" type="number" step="any" value="${r.drop ?? ''}" placeholder="%"> %</label>
     <label><input id="xa_ma" type="checkbox" ${r.ma60 ? 'checked' : ''}> 跌破季線時提醒</label>
     <div><button class="btn" id="xa_save">儲存提醒</button> <button class="btn" id="xa_del">清除</button> <span id="xa_msg" class="xdim"></span></div></div>
-    <details class="xmail"><summary>📧 想收 Email 通知？</summary><p>網頁上的提醒只有打開網頁時才看得到。要寄 Email，請把下面這段加到 GitHub 專案的 <code>alerts.json</code>，系統每 15 分鐘（台股盤中）和每天收盤後會自動檢查，符合條件就寄通知信到 GitHub 帳號的信箱。</p>
-    <pre id="xa_json"></pre>${g ? `<a class="btn" target="_blank" href="https://github.com/${g.owner}/${g.repo}/edit/main/alerts.json">到 GitHub 編輯 alerts.json</a>` : ''}</details>`;
+    <details class="xmail"><summary>📧 想收 Email 通知？</summary><p>網頁上的提醒只有打開網頁時才看得到。要寄 Email，請到 GitHub 專案「Settings → Secrets and variables → Actions」新增（或更新）一個名為 <code>ALERTS_JSON</code> 的 Secret，內容貼上下面這整段（已包含你在這台裝置設定的所有提醒）。Secret 別人看不到；系統每 15 分鐘（台股盤中）和每天收盤後會自動檢查，符合條件就寄通知信到 GitHub 帳號的信箱。Secret 存後無法再打開查看，每次修改都要貼上完整內容。</p>
+    <pre id="xa_json" style="white-space:pre-wrap;word-break:break-all"></pre><button class="btn" id="xa_copy">複製</button> ${g ? `<a class="btn" target="_blank" href="https://github.com/${g.owner}/${g.repo}/settings/secrets/actions">到 GitHub 設定 Secret</a>` : ''}</details>`;
   const cur = () => { const n = id => { const v = parseFloat(document.getElementById(id).value); return isNaN(v) ? null : v; };
     const o = {mk, code: x.code}; const up = n('xa_up'), dn = n('xa_dn'), dp = n('xa_dp');
     if (up != null) o.above = up; if (dn != null) o.below = dn; if (dp != null) o.drop = Math.abs(dp); if (document.getElementById('xa_ma').checked) o.ma60 = true; return o; };
-  const showJson = () => { const o = cur(); delete o.mk; document.getElementById('xa_json').textContent = JSON.stringify(o); };
+  const showJson = () => { const o = cur(), l = maLoad().filter(z => !(z.mk === mk && z.code === x.code));
+    if (Object.keys(o).length > 2) l.push(o);
+    document.getElementById('xa_json').textContent = JSON.stringify({rules: l.map(z => { const c = Object.assign({}, z); delete c.mk; return c; })}); };
+  document.getElementById('xa_copy').onclick = async () => { try { await navigator.clipboard.writeText(document.getElementById('xa_json').textContent); document.getElementById('xa_copy').textContent = '已複製 ✓'; } catch (e) {} };
   box.querySelectorAll('input').forEach(i => i.oninput = showJson); showJson();
   document.getElementById('xa_save').onclick = () => { const o = cur(), l = maLoad().filter(z => !(z.mk === mk && z.code === x.code));
     if (Object.keys(o).length > 2) l.push(o); maSave(l); document.getElementById('xa_msg').textContent = '已儲存 ✓ 重新整理後生效'; };

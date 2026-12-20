@@ -234,7 +234,23 @@ def fetch_tw_prices(item):
         except Exception as e:
             errors.append("%s %s 失敗：%s" % (label, code, e))
             src(label, False, "%s：%s" % (code, e))
-    # 備援：Yahoo
+    # 備援 1：FinMind
+    try:
+        start = (TODAY - timedelta(days=HISTORY_MONTHS * 31)).isoformat()
+        j = get_json("https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockPrice&data_id=%s&start_date=%s" % (code, start),
+                     "finmind", retries=2, timeout=40)
+        fr = [x for x in (j.get("data") or []) if (x.get("close") or 0) > 0]
+        if not fr:
+            raise ValueError(j.get("msg") or "查無資料")
+        rows = [{"d": x["date"], "o": x.get("open"), "h": x.get("max"), "l": x.get("min"), "c": x["close"],
+                 "v": round((x.get("Trading_Volume") or 0) / 1000.0), "chg": x.get("spread")} for x in fr]
+        rows.sort(key=lambda r: r["d"])
+        src("FinMind 台股日線（備援）", True)
+        return {"rows": rows, "name": None, "market": market or "twse", "source": "FinMind（備援）", "errors": errors}
+    except Exception as e:
+        errors.append("FinMind %s 失敗：%s" % (code, e))
+        src("FinMind 台股日線（備援）", False, "%s：%s" % (code, e))
+    # 備援 2：Yahoo
     for suffix in ([".TW", ".TWO"] if market != "tpex" else [".TWO", ".TW"]):
         try:
             res = yahoo_chart(code + suffix, "1y")
@@ -247,6 +263,46 @@ def fetch_tw_prices(item):
             errors.append("Yahoo %s%s 失敗：%s" % (code, suffix, e))
     src("Yahoo Finance（台股備援）", False, code)
     return {"rows": [], "name": None, "market": market or "twse", "source": None, "errors": errors}
+
+
+# ---------------------------------------------------------------- 資料健檢：異常時沿用上次正常的資料
+WARNINGS = []   # [{"mk", "code", "name", "msg"}]
+
+
+def health_check(mk, code, rows, source):
+    """檢查日線資料。正常：存成「上次正常」並回傳；異常：改用上次正常的資料（沒有就照用），並記下警告。
+    回傳 (rows, source, warn)。"""
+    cp = cache_path("lastgood", "%s_%s.json" % (mk, re.sub(r"[^0-9A-Za-z._-]", "_", code)))
+    prev = cache_load(cp)
+    probs = []
+    if not rows:
+        probs.append("沒有抓到任何股價")
+    else:
+        if any(not r.get("d") for r in rows):
+            probs.append("有資料缺日期")
+        bad = [r for r in rows[-60:] if not r.get("c") or r["c"] <= 0]
+        if bad:
+            probs.append("有 %d 天股價為 0 或空值" % len(bad))
+        lim = 11.0 if mk == "tw" else 40.0   # 台股漲跌幅上限 10%；美股沒有上限，放寬
+        good = [r for r in rows if r.get("c") and r["c"] > 0]
+        for a, b in zip(good[-21:-1], good[-20:]):
+            p = (b["c"] / a["c"] - 1) * 100
+            if abs(p) > lim:
+                probs.append("%s 單日漲跌 %.1f%%（超過 %.0f%%）" % (b["d"], p, lim))
+                break
+        if prev and prev.get("rows"):
+            n0 = len(prev["rows"])
+            if n0 >= 40 and len(rows) < n0 * 0.7:
+                probs.append("筆數從 %d 筆突然變成 %d 筆" % (n0, len(rows)))
+            if rows and prev["rows"][-1]["d"] > rows[-1]["d"]:
+                probs.append("最新日期 %s 比上次 %s 還舊" % (rows[-1]["d"], prev["rows"][-1]["d"]))
+    if not probs:
+        cache_save(cp, {"rows": rows, "source": source, "saved": NOW.strftime("%Y-%m-%d %H:%M")})
+        return rows, source, None
+    if prev and prev.get("rows"):
+        msg = "；".join(probs) + "。已改用 %s 的正常資料（來源：%s）" % (prev.get("saved", "上次"), prev.get("source") or "—")
+        return prev["rows"], (prev.get("source") or "") + "（沿用上次）", msg
+    return rows, source, "；".join(probs) + "。沒有上次的資料可以替代，請留意數字是否正確"
 
 
 # ---------------------------------------------------------------- 台股：三大法人
@@ -1005,10 +1061,15 @@ def main():
         it["code"] = str(it["code"]).strip()
         log("台股", it["code"], "...")
         r = fetch_tw_prices(it)
+        r["rows"], r["source"], warn = health_check("tw", it["code"], r["rows"], r["source"])
         it["_market"] = r["market"]
         it["_rows"] = r["rows"]
-        tw_out.append({"code": it["code"], "name": it.get("name") or r["name"] or it["code"],
-                       "market": r["market"], "source": r["source"], "errors": r["errors"]})
+        nm = it.get("name") or r["name"] or it["code"]
+        if warn:
+            WARNINGS.append({"mk": "tw", "code": it["code"], "name": nm, "msg": warn})
+            log("   ⚠", warn)
+        tw_out.append({"code": it["code"], "name": nm,
+                       "market": r["market"], "source": r["source"], "errors": r["errors"], "warn": warn})
         log("   ", len(r["rows"]), "筆", r["source"], ("；".join(r["errors"]) if not r["rows"] else ""))
 
     # 以資料最多的台股交易日當作三大法人日期
@@ -1064,9 +1125,14 @@ def main():
         sym = str(it["symbol"]).strip().upper()
         log("美股", sym, "...")
         r = fetch_us({"symbol": sym})
+        r["rows"], r["source"], warn = health_check("us", sym, r["rows"], r.get("source"))
         a = analyze(r["rows"], None, False)
-        o = {"code": sym, "name": it.get("name") or r.get("name") or sym, "source": r.get("source"),
-             "errors": r.get("errors", []), "a": a, "val": None}
+        nm = it.get("name") or r.get("name") or sym
+        if warn:
+            WARNINGS.append({"mk": "us", "code": sym, "name": nm, "msg": warn})
+            log("   ⚠", warn)
+        o = {"code": sym, "name": nm, "source": r.get("source"),
+             "errors": r.get("errors", []), "a": a, "val": None, "warn": warn}
         if a and "divs" in r:   # 只有 Yahoo 成功時才有配息紀錄
             dy, dsum, dn = trailing_yield(r["divs"], a["close"], a["date"])
             o["val"] = {"dy": dy if dn else None, "div_sum": dsum, "div_n": dn, "est": False, "pe": None, "pb": None,
@@ -1101,11 +1167,44 @@ def main():
         health = []
         src("財報健診", False, str(e))
 
+    log("回測（近 5 年）...")
+    try:
+        import backtest
+        _rev_memo = {}
+
+        def _mops(folder, y, m):
+            k = (folder, y, m)
+            if k not in _rev_memo:
+                try:
+                    _rev_memo[k] = mops_month(folder, y, m, 0) or {}
+                except Exception:
+                    _rev_memo[k] = {}
+            return _rev_memo[k]
+
+        def rev_hist_bt(code, market):
+            folder = "otc" if market == "tpex" else "sii"
+            out = {}
+            for (y, m) in months_back(backtest.YEARS * 12 + 6)[:-1]:
+                v = _mops(folder, y, m).get(code)
+                if v:
+                    out["%04d-%02d" % (y, m)] = v[2]
+            return out
+        bt_items = [{"mk": "tw", "code": o["code"], "name": o["name"], "market": o.get("market"), "is_etf": o["code"].startswith("00"),
+                     "yahoo": o["code"] + (".TWO" if o.get("market") == "tpex" else ".TW")} for o in tw_out if o.get("a")]
+        bt_items += [{"mk": "us", "code": o["code"], "name": o["name"], "is_etf": o["code"] in ("VOO", "QQQ", "SPY", "VT", "VTI", "BND", "SCHD"),
+                      "yahoo": o["code"]} for o in us_out if o.get("a")]
+        bt = backtest.build(bt_items, lambda s: yahoo_chart(s, "10y"), rev_hist_bt, log=log, src=src)
+    except Exception as e:
+        bt = None
+        src("回測", False, str(e))
+
     data = {
         "generated": NOW.strftime("%Y-%m-%d %H:%M"),
         "tw": tw_out, "us": us_out, "hold": hold, "health": health, "bench": bench,
         "sources": [{"name": k, **v} for k, v in SOURCES.items()],
         "radar": radar,
+        "warnings": WARNINGS,
+        "backtest": bt,
     }
     lwc = ensure_lwc()
     with open(TEMPLATE, encoding="utf-8") as f:
@@ -1117,6 +1216,8 @@ def main():
     with open(os.path.join(BASE, "extra.js"), encoding="utf-8") as f:
         js += "\n" + f.read()
     with open(os.path.join(BASE, "radar.js"), encoding="utf-8") as f:
+        js += "\n" + f.read()
+    with open(os.path.join(BASE, "backtest.js"), encoding="utf-8") as f:
         js += "\n" + f.read()
     tpl = tpl.replace("/*__CUSTOM__*/", js)
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")

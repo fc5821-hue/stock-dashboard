@@ -1,0 +1,7 @@
+{
+  "_說明": "範例檔。真正的提醒條件請放在 GitHub Secret「ALERTS_JSON」（Settings → Secrets and variables → Actions），內容格式同本檔，別人看不到；本機測試可複製成 alerts.json（已在 .gitignore）。Email 到價提醒。每條規則可用 above（漲到以上）、below（跌到以下）、drop（單日跌超過幾 %）、ma60（true＝跌破季線）。符合條件時 GitHub 會寄通知信到帳號信箱，同一條件一天只通知一次。台股盤中每 15 分鐘檢查一次，每天收盤後再檢查一次（含美股）。",
+  "rules": [
+    { "code": "2330", "below": 1900, "drop": 5 },
+    { "code": "0050", "below": 80, "ma60": false }
+  ]
+}

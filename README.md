@@ -2,7 +2,7 @@
 
 個人自選股的日線分析網頁：K 線、三大法人、月營收、殖利率、財報健診、跟大盤比較、持股損益（含手續費、證交稅）。
 
-- 網頁：https://fc5821-hue.github.io/stock-dashboard/
+- 網頁：https://chimeivera.github.io/stock-dashboard/
 - 每天由 GitHub 自動抓資料、自動更新，**不需要開著任何電腦**。
 - 持股只存在每個人自己的瀏覽器，不會上傳。
 - 資料僅供參考，不構成投資建議。
@@ -58,11 +58,24 @@
 ### 6.（選用）改聯絡信箱
 `update.py` 裡的 `CONTACT = "..."` 改成你的信箱，或刪掉引號內的文字就不顯示。
 
+### 7.（選用）Email 到價提醒
+提醒條件放在 **GitHub Secret**，別人看不到（不要放在公開的檔案裡）：
+1. 專案 **Settings** → **Secrets and variables** → **Actions** → **New repository secret**
+2. Name 填 `ALERTS_JSON`，Secret 貼上提醒條件，格式參考 `alerts.example.json`：
+
+```json
+{"rules": [{"code": "2330", "below": 1900, "drop": 5}, {"code": "0050", "below": 80, "ma60": true}]}
+```
+
+`above` 漲到以上、`below` 跌到以下、`drop` 單日跌超過幾 %、`ma60` 跌破季線。也可以在網頁個股頁設定好提醒後，按「想收 Email 通知？」→「複製」，直接貼進 Secret。
+台股盤中每 15 分鐘、每天收盤後自動檢查，符合條件會寄信到 GitHub 帳號信箱。Secret 存好後無法再打開查看，要修改就整段重新貼上。本機測試可以把 `alerts.example.json` 複製成 `alerts.json`（不會上傳）。
 ---
 
 ## 常見問題
 
 - **「財報健診」分頁沒有我新加的股票？** 財報健診的文字分析寫在 `analysis.json`，目前只有原本 12 檔；新股票其他分頁都會正常顯示。
+- **更新失敗會通知嗎？** 會。workflow 失敗時會自動開一張 Issue（標題含日期和失敗的步驟，GitHub 會寄信通知），同一個問題只開一張；下一次成功後會自動關閉。
+- **資料怪怪的？** 每次更新都會做資料健檢，異常時沿用上次正常的資料，並在「資料來源狀態」頁顯示警告。
 - **某天沒更新？** 到 **Actions** 看最近一次是否失敗（紅色叉叉），點進去可看原因；按 **Run workflow** 可以手動再跑一次。證交所偶爾會限流，通常下一次就會恢復。
 - **GitHub 停止自動更新？** 專案 60 天沒有任何變動，GitHub 會暫停排程，到 Actions 按一下啟用即可。
 

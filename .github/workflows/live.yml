@@ -24,17 +24,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - id: checkout
+        uses: actions/checkout@v4
+      - id: python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: 抓盤中行情並檢查提醒
+        id: live
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          ALERTS_JSON: ${{ secrets.ALERTS_JSON }}
           PYTHONIOENCODING: utf-8
           TEST_NOTIFY: ${{ inputs.test_notify }}
         run: python live.py intraday
       - name: 上傳盤中資料與提醒紀錄到 live 分支
+        id: livebranch
         if: always()
         run: |
           [ -d live_out ] || exit 0
@@ -45,3 +50,19 @@ jobs:
           git add -A
           git commit -qm "live $(date -u +%FT%TZ)"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" live
+      - name: 記錄失敗步驟
+        id: summary
+        if: always()
+        env:
+          STEPS_JSON: ${{ toJSON(steps) }}
+        run: python3 ci_report.py failed-step || true
+      - name: 失敗時開 issue、恢復後自動關閉
+        if: always()
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          WF_NAME: 盤中更新與到價提醒
+          WF_STATUS: ${{ job.status }}
+          FAILED_STEP: ${{ steps.summary.outputs.failed }}
+          PYTHONIOENCODING: utf-8
+        run: python3 ci_report.py report
