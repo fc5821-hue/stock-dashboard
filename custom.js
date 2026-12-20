@@ -169,6 +169,7 @@ function b64e(s) { return btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '
 function b64d(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return decodeURIComponent(escape(atob(s))); }
 function syncLink() {
   const o = {v: 1, w: cwLoad()};
+  if (CLOUD.url) o.c = CLOUD.url;
   try { o.h = JSON.parse(localStorage.getItem('myHold') || '[]'); } catch (e) {}
   try { o.f = JSON.parse(localStorage.getItem('feeCfg') || 'null'); } catch (e) {}
   return location.origin + location.pathname + '#sync=' + b64e(JSON.stringify(o));
@@ -177,6 +178,10 @@ function syncImport() {
   if (!location.hash.startsWith('#sync=')) return;
   try {
     const o = JSON.parse(b64d(location.hash.slice(6)));
+    if (o.c && cloudValid(o.c)) {   // 連結含試算表：之後都以試算表為準
+      if (confirm('要讓這台裝置連上同一份 Google 試算表嗎？\n（持股、自選股會從試算表讀取）')) { CLOUD.url = o.c; _lsSet.call(localStorage, 'cloudUrl', o.c); }
+      history.replaceState(null, '', location.pathname); return;
+    }
     const n = (o.w && o.w.add ? o.w.add.length : 0), m = (o.h || []).length;
     if (confirm(`要把同步連結的設定匯入這台裝置嗎？\n自選股 ${n} 檔、持股 ${m} 筆（會取代這台裝置原本的設定）`)) {
       if (o.w) cwSave(o.w);
@@ -188,6 +193,7 @@ function syncImport() {
 }
 async function loadCustom() {
   syncImport();
+  await cloudPull();
   const w = cwLoad();
   DATA.tw = DATA.tw.filter(x => !w.hide.includes(x.code));
   DATA.us = DATA.us.filter(x => !w.hide.includes(x.code));
@@ -261,6 +267,7 @@ function openWatchMgr() {
     <div class="wtip">打幾個字就會跳出建議，點一下就加入。台股（上市、上櫃、ETF）、美股都可以；美股可打中文常用名（蘋果、輝達…）或英文。新增的股票由瀏覽器即時抓資料（FinMind），只存在這台裝置，並會自動產生財報健診。</div>
     <div style="max-height:46vh;overflow-y:auto"><table class="wtab">${DEFAULTS.tw.map(c => row('tw', c, defN(c), 'def')).join('')}${DEFAULTS.us.map(c => row('us', c, defN(c), 'def')).join('')}
       ${w.add.map(x => row(x.mk, x.code, x.name, 'add')).join('')}</table></div>
+    ${cloudPanel()}
     <div class="wsync"><b>📱 同步到其他裝置</b><div class="wtip" style="margin:4px 0 8px">把這台裝置的自選股、持股、手續費設定做成一個連結，用另一支手機或電腦打開就會匯入。連結內含持股資料，只傳給自己。</div>
       <button class="btn" id="w_sync">產生同步連結</button> <a class="btn" id="w_line" target="_blank" style="display:none;text-decoration:none">用 LINE 傳給自己</a>
       <input id="w_link" readonly style="display:none;width:100%;margin-top:8px"></div>
@@ -290,6 +297,7 @@ function openWatchMgr() {
     ln.href = 'https://line.me/R/share?text=' + encodeURIComponent('股票儀表板同步連結（含持股，勿外傳）\n' + u); ln.style.display = 'inline-block';
     try { await navigator.clipboard.writeText(u); box.querySelector('#w_sync').textContent = '已複製連結 ✓'; } catch (e) { box.querySelector('#w_sync').textContent = '請長按上方連結複製'; }
   };
+  bindCloudPanel(box);
   box.querySelector('#w_close').onclick = () => { document.getElementById('wm').style.display = 'none'; };
   box.querySelector('#w_save').onclick = () => {
     cur.hide = [...box.querySelectorAll('[data-hide]')].filter(i => !i.checked).map(i => i.dataset.hide);

@@ -501,7 +501,48 @@ def fetch_usdtwd(fallback):
     return None, None, None
 
 
+CLOUD_URL_FILE = os.path.join(BASE, "cloud_url.txt")   # 本機版：有這個檔就從 Google 試算表讀持股（不進 git）
+
+
+def load_cloud_holdings():
+    if not os.path.exists(CLOUD_URL_FILE):
+        return None
+    with open(CLOUD_URL_FILE, encoding="utf-8-sig") as f:
+        url = f.read().strip()
+    if not url:
+        return None
+    try:
+        j = get_json(url + ("&" if "?" in url else "?") + "a=get", "gas", retries=2, timeout=30)
+        if not j.get("ok"):
+            raise RuntimeError(j.get("error") or "試算表回應錯誤")
+    except Exception as e:
+        log("讀取 Google 試算表持股失敗，改用 holdings.json：", e)
+        return None
+    tw, us = [], []
+    for x in j.get("hold") or []:
+        if x.get("mk") == "us":
+            us.append({"symbol": x["code"], "shares": x["shares"], "avg_cost": x["avg_cost"]})
+        else:
+            tw.append({"code": x["code"], "shares": x["shares"], "avg_cost": x["avg_cost"]})
+    old = {}
+    if os.path.exists(HOLDINGS):
+        try:
+            with open(HOLDINGS, encoding="utf-8-sig") as f:
+                old = json.load(f)
+        except Exception:
+            old = {}
+    h = {"_說明": "這份由 Google 試算表自動產生（cloud_url.txt），要改持股請改試算表",
+         "fx_usdtwd": old.get("fx_usdtwd", 32.0), "tw": tw, "us": us}
+    with open(HOLDINGS, "w", encoding="utf-8") as f:
+        json.dump(h, f, ensure_ascii=False, indent=2)
+    log("持股來自 Google 試算表：台股 %d 筆、美股 %d 筆" % (len(tw), len(us)))
+    return h
+
+
 def load_holdings():
+    h = load_cloud_holdings()
+    if h is not None:
+        return h
     if not os.path.exists(HOLDINGS):
         return None
     with open(HOLDINGS, encoding="utf-8-sig") as f:
@@ -940,8 +981,10 @@ def main():
     lwc = ensure_lwc()
     with open(TEMPLATE, encoding="utf-8") as f:
         tpl = f.read()
+    with open(os.path.join(BASE, "cloud.js"), encoding="utf-8") as f:
+        js = f.read() + "\n"
     with open(os.path.join(BASE, "custom.js"), encoding="utf-8") as f:
-        js = f.read()
+        js += f.read()
     with open(os.path.join(BASE, "extra.js"), encoding="utf-8") as f:
         js += "\n" + f.read()
     tpl = tpl.replace("/*__CUSTOM__*/", js)

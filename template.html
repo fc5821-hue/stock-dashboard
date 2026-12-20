@@ -951,6 +951,7 @@ document.getElementById('wmbtn').onclick = openWatchMgr;
   try { await loadIntraday(); } catch (e) { console.error(e); }
   try { applyMyAlerts(); } catch (e) { console.error(e); }
   APP();
+  if (typeof CLOUD !== 'undefined' && CLOUD.url) document.getElementById('meta').insertAdjacentHTML('beforeend', '<br>' + cloudBadge());
   if (DATA.live) document.getElementById('meta').insertAdjacentHTML('beforeend', `<br><b style="color:#f0c674">● 盤中更新 ${DATA.live.time}</b>（延遲約 15～20 分鐘）`);
 })();
 // 加入主畫面（PWA）：只在公開版 https 註冊；service worker 採網路優先，資料不會舊
