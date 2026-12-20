@@ -94,6 +94,42 @@ function drawTech(x, chart, RANGE, chartOpts) {
     : TMODE === 'rsi' ? '<span><i style="background:#b48ee0"></i>RSI 14</span><span>虛線：80 / 20</span>'
     : '<span><i style="background:#e8b04a"></i>DIF</span><span><i style="background:#4fa3e0"></i>訊號線</span><span>柱狀：DIF − 訊號線</span>';
 }
+// 斐波那契：取目前區間（預設近 6 個月）的最高、最低點。高點在後＝上漲後的回檔支撐；低點在後＝下跌後的反彈壓力
+let FIBON = false;
+const FIB_R = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+function fibCalc(s, range) {
+  const n = s.c.length, i0 = Math.max(0, n - (range > 1000 ? 250 : range));
+  let hi = -Infinity, lo = Infinity, ih = i0, il = i0;
+  for (let i = i0; i < n; i++) { const h = s.h[i] ?? s.c[i], l = s.l[i] ?? s.c[i]; if (h > hi) { hi = h; ih = i; } if (l < lo) { lo = l; il = i; } }
+  if (!(hi > lo)) return null;
+  const up = ih > il;   // 先低後高：上漲波段
+  const lv = FIB_R.map(r => ({r, p: up ? hi - (hi - lo) * r : lo + (hi - lo) * r}));
+  return {hi, lo, up, dh: s.d[ih], dl: s.d[il], lv, c: s.c[n - 1]};
+}
+function fibSummary(a, kv, range) {
+  const F = fibCalc(a.series, range || 120); if (!F) return '';
+  const c = F.c, ps = F.lv.map(l => l.p).sort((x, y) => x - y);
+  const below = ps.filter(p => p <= c).pop(), above = ps.find(p => p > c);
+  const nm = p => { const l = F.lv.find(z => z.p === p); return l ? (l.r * 100).toFixed(1).replace('.0', '') + '%' : ''; };
+  const fp = v => v == null ? '—' : v >= 100 ? v.toFixed(1) : v.toFixed(2);
+  return `<div class="dgrid" style="margin-top:10px">
+    ${kv('波段', F.up ? '上漲後回檔' : '下跌後反彈', '', `${F.up ? F.dl + ' 低 ' + fp(F.lo) + ' → ' + F.dh + ' 高 ' + fp(F.hi) : F.dh + ' 高 ' + fp(F.hi) + ' → ' + F.dl + ' 低 ' + fp(F.lo)}`)}
+    ${kv('下方支撐', below == null ? '—' : fp(below), 'down', below == null ? '已低於波段低點' : '斐波那契 ' + nm(below))}
+    ${kv('上方壓力', above == null ? '—' : fp(above), 'up', above == null ? '已高於波段高點' : '斐波那契 ' + nm(above))}
+    ${kv('目前位置', below != null && above != null ? [nm(below), nm(above)].sort((p, q) => parseFloat(p) - parseFloat(q)).join('～') + ' 之間' : '—', '', '收盤 ' + fp(c))}
+  </div><div class="rnote">各關卡：${F.lv.filter(l => l.r > 0 && l.r < 1).map(l => (l.r * 100).toFixed(1).replace('.0', '') + '% ' + fp(l.p)).join('、')}。斐波那契回檔：以圖上所選期間的最高、最低點為基準，常見的回檔／反彈關卡是 38.2%、50%、61.8%。切換 1 個月、6 個月等期間，高低點和關卡會跟著改變。關卡是很多人共同參考的位置，但不保證一定會止跌或止漲。</div>`;
+}
+function drawFib(x, chart, range) {
+  if (!FIBON || !chart || !x.a || !x.a.series) return;
+  const F = fibCalc(x.a.series, range); if (!F) return;
+  const s = x.a.series, i0 = Math.max(0, s.d.length - (range > 1000 ? 250 : range));
+  const COL = {0: '#9fb2c8', 0.236: '#7fc9a5', 0.382: '#4fa3e0', 0.5: '#e8b04a', 0.618: '#ef8a5a', 0.786: '#b48ee0', 1: '#9fb2c8'};
+  for (const l of F.lv) {
+    const ln = chart.addLineSeries({color: COL[l.r], lineWidth: 1, lineStyle: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false});
+    ln.setData(s.d.slice(i0).map(d => ({time: d, value: +l.p.toFixed(4)})));
+    ln.createPriceLine({price: l.p, color: COL[l.r], lineWidth: 1, lineStyle: 1, axisLabelVisible: true, title: (l.r * 100).toFixed(1).replace('.0', '') + '%', lineVisible: false});
+  }
+}
 function drawBB(x, chart) {   // 布林通道疊在主圖
   if (!BBON || !chart || !x.a || !x.a.series) return;
   const s = x.a.series, t = techCalc(s);
