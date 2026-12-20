@@ -212,6 +212,7 @@ table.inst td{text-align:right;padding:5px 10px;border-bottom:1px solid rgba(36,
 .hedit .acts{display:flex;gap:10px;margin-top:10px;flex-wrap:wrap}
 .hedit .tip{color:var(--dim);font-size:13px;margin-top:8px}
 .contact{color:var(--sub)}
+.rpre{display:flex;flex-wrap:wrap;gap:6px}.rpre .on{background:var(--accent);border-color:var(--accent)}.rfil{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin-top:8px}.rfil label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--sub)}.rfil input,.rfil select{width:80px;flex:1}.rtab{width:100%;border-collapse:collapse;font-size:13px}.rtab th,.rtab td{padding:7px 8px;border-bottom:1px solid var(--line,#24344d);text-align:right;vertical-align:top}.rtab th:first-child,.rtab td:first-child{text-align:left}.rtab td.rnm{cursor:pointer;min-width:120px}.rtab .up{color:var(--up,#ff6b6b)}.rtab .down{color:var(--down,#4cd18a)}
 @media (max-width:700px){
   .wrap{padding:0 12px}.hbar{height:auto;padding:10px 0;flex-direction:column;align-items:flex-start;gap:4px}.meta{text-align:left;font-size:12.5px}
   .brand{font-size:19px}nav.tabs{overflow-x:auto;white-space:nowrap;-webkit-overflow-scrolling:touch}nav.tabs button{padding:9px 12px;font-size:15px;flex:0 0 auto}
@@ -261,6 +262,7 @@ table.inst td{text-align:right;padding:5px 10px;border-bottom:1px solid rgba(36,
       <button data-t="hold">我的持股</button>
       <button data-t="bench">大盤比較</button>
       <button data-t="health">財報健診</button>
+<button data-t="radar">選股雷達</button>
       <button data-t="src">資料來源狀態</button>
     </nav>
   </div>
@@ -300,6 +302,10 @@ table.inst td{text-align:right;padding:5px 10px;border-bottom:1px solid rgba(36,
   <section data-s="health">
     <h2 class="sec">財報健診<span class="hint">龍蝦助理讀財報＋法說會後整理重點；表格數字自動更新；僅供參考，非投資建議</span></h2>
     <div class="hgrid" id="health"></div>
+  </section>
+  <section data-s="radar">
+    <h2 class="sec">選股雷達<span class="hint">每天從全部上市櫃股票自動篩選；只是數字篩選，非投資建議</span></h2>
+    <div id="radar"></div>
   </section>
   <section data-s="src">
     <h2 class="sec">資料來源狀態</h2>
@@ -748,6 +754,7 @@ function setTab(t) {
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
   document.querySelectorAll('section[data-s]').forEach(s => s.style.display = s.dataset.s.split(' ').includes(t) ? '' : 'none');
   if (t === 'bench') renderBench();
+  if (t === 'radar') renderRadar();
   document.querySelectorAll('#alerts tr[data-mk]').forEach(r => r.style.display = (t === 'all' || r.dataset.mk === t) ? '' : 'none');
 }
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => setTab(b.dataset.t));
@@ -939,7 +946,7 @@ window.addEventListener('resize', () => {
 });
 function route() {
   const h = decodeURIComponent(location.hash.slice(1));
-  if (['all', 'tw', 'us', 'hold', 'bench', 'health', 'src'].includes(h)) { closeDetail(); setTab(h); setTimeout(() => window.scrollTo(0, 0), 0); return; }   // index.html#hold 直接開分頁
+  if (['all', 'tw', 'us', 'hold', 'bench', 'health', 'radar', 'src'].includes(h)) { closeDetail(); setTab(h); setTimeout(() => window.scrollTo(0, 0), 0); return; }   // index.html#hold 直接開分頁
   h ? openDetail(h) : closeDetail();
 }
 window.addEventListener('hashchange', route);

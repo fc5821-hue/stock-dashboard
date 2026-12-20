@@ -462,6 +462,128 @@ def fetch_valuation(tw_items):
     return out
 
 
+# ---------------------------------------------------------------- 選股雷達：全市場（上市＋上櫃普通股）篩選用資料
+def fetch_radar(trade_dates):
+    """回傳 {"cols": [...], "rows": [[...], ...], "date", "rev_ym"}。只收 4 碼、非 0 開頭的普通股。"""
+    stock = re.compile(r"^[1-9]\d{3}$")
+    base = {}   # code -> dict
+
+    def row(c, mk):
+        return base.setdefault(c, {"mk": mk, "code": c})
+    # 1) 收盤價、成交量
+    for mk, url, kc, kn, kp, kchg, kv, label in [
+        ("L", "https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL", "Code", "Name", "ClosingPrice", "Change", "TradeVolume",
+         "證交所 OpenAPI 全市場收盤（選股雷達）"),
+        ("O", "https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes", "SecuritiesCompanyCode", "CompanyName",
+         "Close", "Change", "TradingShares", "櫃買中心 OpenAPI 全市場收盤（選股雷達）")]:
+        try:
+            j = get_json(url, "twse" if mk == "L" else "tpex", timeout=60)
+            dmax = ""
+            for r in j:
+                c = (r.get(kc) or "").strip()
+                if not stock.match(c):
+                    continue
+                p = num(r.get(kp))
+                if not p:
+                    continue
+                o = row(c, mk)
+                o["name"] = (r.get(kn) or "").strip()
+                o["close"] = p
+                ch = num(r.get(kchg))
+                o["chg"] = round(ch / (p - ch) * 100, 2) if ch is not None and p - ch else None
+                o["vol"] = round((num(r.get(kv)) or 0) / 1000)
+                dmax = max(dmax, str(r.get("Date") or ""))
+            src(label, True)
+        except Exception as e:
+            src(label, False, str(e))
+    # 2) 本益比／殖利率／淨值比
+    for url, kc, kpe, kdy, kpb, label in [
+        ("https://openapi.twse.com.tw/v1/exchangeReport/BWIBBU_ALL", "Code", "PEratio", "DividendYield", "PBratio", "證交所本益比（選股雷達）"),
+        ("https://www.tpex.org.tw/openapi/v1/tpex_mainboard_peratio_analysis", "SecuritiesCompanyCode", "PriceEarningRatio",
+         "YieldRatio", "PriceBookRatio", "櫃買本益比（選股雷達）")]:
+        try:
+            for r in get_json(url, "twse" if "twse" in url else "tpex", timeout=60):
+                c = (r.get(kc) or "").strip()
+                if c in base:
+                    pe, pb = num(r.get(kpe)), num(r.get(kpb))
+                    base[c].update(pe=pe if pe and pe > 0 else None, dy=num(r.get(kdy)), pb=pb if pb and pb > 0 else None)
+            src(label, True)
+        except Exception as e:
+            src(label, False, str(e))
+    # 3) 最新月營收（含產業別）
+    rev_ym = ""
+    for url, mk, label in [("https://openapi.twse.com.tw/v1/opendata/t187ap05_L", "twse", "證交所月營收（選股雷達）"),
+                           ("https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap05_O", "tpex", "櫃買月營收（選股雷達）")]:
+        try:
+            for r in get_json(url, mk, timeout=60):
+                c = (r.get("公司代號") or "").strip()
+                if c in base:
+                    ym = str(r.get("資料年月") or "")
+                    base[c].update(ind=(r.get("產業別") or "").strip(), yoy=num(r.get("營業收入-去年同月增減(%)")),
+                                   cum=num(r.get("累計營業收入-前期比較增減(%)")),
+                                   ym="%04d-%02d" % (int(ym[:-2]) + 1911, int(ym[-2:])) if len(ym) >= 4 else "")
+                    rev_ym = max(rev_ym, base[c]["ym"])
+            src(label, True)
+        except Exception as e:
+            src(label, False, str(e))
+    # 4) 近 3 個月營收年增（公開資訊觀測站彙總表，已定稿的月份有快取）
+    hist = {}
+    if rev_ym:
+        y0, m0 = int(rev_ym[:4]), int(rev_ym[5:])
+        mons = [((y0 * 12 + m0 - 1 - k) // 12, (y0 * 12 + m0 - 1 - k) % 12 + 1) for k in (2, 1, 0)]
+    else:
+        mons = months_back(4)[:-1]
+    for (y, m) in mons:
+        for folder in ("sii", "otc"):
+            for kind in (0, 1):
+                try:
+                    d = mops_month(folder, y, m, kind) or {}
+                    for c, v in d.items():
+                        if c in base:
+                            hist.setdefault(c, {})["%04d-%02d" % (y, m)] = v[2]
+                except Exception as e:
+                    src("公開資訊觀測站月營收（選股雷達）", False, "%s %d/%02d：%s" % (folder, y, m, e))
+    mkeys = ["%04d-%02d" % ym for ym in mons]
+    for c, o in base.items():
+        h = hist.get(c, {})
+        ys = [h.get(k) for k in mkeys]
+        o["up3"] = sum(1 for v in ys if v is not None and v > 0) if any(v is not None for v in ys) else None
+        o["min3"] = min(v for v in ys if v is not None) if any(v is not None for v in ys) else None
+    if hist:
+        src("公開資訊觀測站月營收（選股雷達）", True)
+    # 5) 三大法人近 5 日（外資＋投信）
+    days = []
+    for ds in trade_dates[-5:]:
+        d = date.fromisoformat(ds)
+        day = {}
+        for fn in (twse_t86, tpex_t86):
+            try:
+                day.update(fn(d) or {})
+            except Exception as e:
+                src("三大法人（選股雷達）", False, "%s：%s" % (ds, e))
+        if day:
+            days.append(day)
+    for c, o in base.items():
+        seq = [(dd[c][0] + dd[c][1]) if c in dd else 0 for dd in days]
+        o["inst5"] = sum(seq) if days else None
+        n = 0
+        for v in reversed(seq):
+            if v > 0:
+                n += 1
+            else:
+                break
+        o["idays"] = n if days else None
+    if days:
+        src("三大法人（選股雷達）", True)
+    cols = ["mk", "code", "name", "ind", "close", "chg", "vol", "pe", "dy", "pb", "yoy", "cum", "up3", "min3", "inst5", "idays"]
+    rnd = lambda v: round(v, 1) if isinstance(v, float) else v
+    rows = [[rnd(o.get(k)) for k in cols] for o in base.values() if o.get("close")]
+    rows.sort(key=lambda r: r[1])
+    log("選股雷達：%d 檔" % len(rows))
+    return {"cols": cols, "rows": rows, "date": trade_dates[-1] if trade_dates else "", "rev_ym": rev_ym,
+            "rev_months": mkeys, "inst_days": len(days)}
+
+
 def trailing_yield(divs, price, asof):
     """近 12 個月（除息日在 365 天內）配息合計 ÷ 股價。回傳 (殖利率%, 配息合計, 次數)。"""
     if not price:
@@ -900,6 +1022,12 @@ def main():
     rev_hist = fetch_revenue_hist(tw_items)
     log("本益比／殖利率 ...")
     val = fetch_valuation(tw_items)
+    log("選股雷達（全市場）...")
+    try:
+        radar = fetch_radar(trade_dates)
+    except Exception as e:
+        log("選股雷達失敗：", e)
+        radar = None
 
     for it, o in zip(tw_items, tw_out):
         o["inst"] = inst.get(it["code"], [])
@@ -977,6 +1105,7 @@ def main():
         "generated": NOW.strftime("%Y-%m-%d %H:%M"),
         "tw": tw_out, "us": us_out, "hold": hold, "health": health, "bench": bench,
         "sources": [{"name": k, **v} for k, v in SOURCES.items()],
+        "radar": radar,
     }
     lwc = ensure_lwc()
     with open(TEMPLATE, encoding="utf-8") as f:
@@ -986,6 +1115,8 @@ def main():
     with open(os.path.join(BASE, "custom.js"), encoding="utf-8") as f:
         js += f.read()
     with open(os.path.join(BASE, "extra.js"), encoding="utf-8") as f:
+        js += "\n" + f.read()
+    with open(os.path.join(BASE, "radar.js"), encoding="utf-8") as f:
         js += "\n" + f.read()
     tpl = tpl.replace("/*__CUSTOM__*/", js)
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
