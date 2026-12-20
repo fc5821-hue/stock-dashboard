@@ -2,7 +2,7 @@
 
 個人自選股的日線分析網頁：K 線、三大法人、月營收、殖利率、財報健診、跟大盤比較、持股損益（含手續費、證交稅）。
 
-- 網頁：https://chimeivera.github.io/stock-dashboard/
+- 網頁：https://fc5821-hue.github.io/stock-dashboard/
 - 每天由 GitHub 自動抓資料、自動更新，**不需要開著任何電腦**。
 - 持股只存在每個人自己的瀏覽器，不會上傳。
 - 資料僅供參考，不構成投資建議。
