@@ -267,6 +267,7 @@ table.inst td{text-align:right;padding:5px 10px;border-bottom:1px solid rgba(36,
       <button data-t="health">財報健診</button>
 <button data-t="radar">選股雷達</button>
 <button data-t="bt">回測</button>
+<button data-t="banini">巴逆逆指標</button>
       <button data-t="src">資料來源狀態</button>
     </nav>
   </div>
@@ -315,6 +316,10 @@ table.inst td{text-align:right;padding:5px 10px;border-bottom:1px solid rgba(36,
   <section data-s="bt">
     <h2 class="sec">回測<span class="hint">近 5 年、含手續費與證交稅；過去績效不代表未來，僅供參考</span></h2>
     <div id="btbox"></div>
+  </section>
+  <section data-s="banini">
+    <h2 class="sec">巴逆逆指標<span class="hint">網紅巴逆逆的臉書買賣貼文，反過來看；娛樂參考，非投資建議</span></h2>
+    <div id="bnbox"></div>
   </section>
   <section data-s="src">
     <h2 class="sec">資料來源狀態</h2>
@@ -813,6 +818,7 @@ function setTab(t) {
   if (t === 'bench') renderBench();
   if (t === 'radar') renderRadar();
   if (t === 'bt') renderBacktest();
+  if (t === 'banini') renderBanini();
   document.querySelectorAll('#alerts tr[data-mk]').forEach(r => r.style.display = (t === 'all' || r.dataset.mk === t) ? '' : 'none');
 }
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => setTab(b.dataset.t));
@@ -1022,7 +1028,7 @@ window.addEventListener('resize', () => {
 });
 function route() {
   const h = decodeURIComponent(location.hash.slice(1));
-  if (['all', 'tw', 'us', 'hold', 'bench', 'health', 'radar', 'bt', 'src'].includes(h)) { closeDetail(); setTab(h); setTimeout(() => window.scrollTo(0, 0), 0); return; }   // index.html#hold 直接開分頁
+  if (['all', 'tw', 'us', 'hold', 'bench', 'health', 'radar', 'bt', 'banini', 'src'].includes(h)) { closeDetail(); setTab(h); setTimeout(() => window.scrollTo(0, 0), 0); return; }   // index.html#hold 直接開分頁
   h ? openDetail(h) : closeDetail();
 }
 window.addEventListener('hashchange', route);

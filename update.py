@@ -1198,6 +1198,14 @@ def main():
         bt = None
         src("回測", False, str(e))
 
+    log("巴逆逆指標 ...")
+    try:
+        import banini
+        bn = banini.build(get_json, cache_path("banini_events.json"), log=log, src=src)
+    except Exception as e:
+        bn = None
+        src("巴逆逆指標", False, str(e)[:80])
+
     data = {
         "generated": NOW.strftime("%Y-%m-%d %H:%M"),
         "tw": tw_out, "us": us_out, "hold": hold, "health": health, "bench": bench,
@@ -1205,6 +1213,7 @@ def main():
         "radar": radar,
         "warnings": WARNINGS,
         "backtest": bt,
+        "banini": bn,
     }
     lwc = ensure_lwc()
     with open(TEMPLATE, encoding="utf-8") as f:
@@ -1220,6 +1229,8 @@ def main():
     with open(os.path.join(BASE, "backtest.js"), encoding="utf-8") as f:
         js += "\n" + f.read()
     with open(os.path.join(BASE, "tech.js"), encoding="utf-8") as f:
+        js += "\n" + f.read()
+    with open(os.path.join(BASE, "banini.js"), encoding="utf-8") as f:
         js += "\n" + f.read()
     tpl = tpl.replace("/*__CUSTOM__*/", js)
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
