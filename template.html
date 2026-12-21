@@ -249,6 +249,10 @@ table.inst td{text-align:right;padding:5px 10px;border-bottom:1px solid rgba(36,
   .divsum{grid-template-columns:1fr 1fr}.divsum .kv:first-child{grid-column:1/3}.divtab{font-size:14px}.divtab th,.divtab td{padding:7px 8px}
   .xdgrid{grid-template-columns:1fr}
 }
+/* 手機版：避免財報健診表格、大盤比較卡片撐破畫面 */
+.hgrid>.hc{min-width:0}.hc .ftab{display:block;overflow-x:auto;white-space:nowrap}
+@media(max-width:600px){.bidx>.kv{min-width:0}.bidx .kv .v{white-space:normal;font-size:19px}.bidx .kv .v small{display:block;margin:2px 0 0;white-space:normal}
+  .hc .inverify a{display:inline-block}}
 </style>
 </head>
 <body>
