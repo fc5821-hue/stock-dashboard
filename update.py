@@ -1206,6 +1206,20 @@ def main():
         bn = None
         src("巴逆逆指標", False, str(e)[:80])
 
+    log("ETF 成分股、市場溫度計 ...")
+    try:
+        import insight
+        H = sys.modules[__name__]
+        etfh = insight.etf_holdings(H, [o["code"] for o in tw_out], [o["code"] for o in us_out])
+    except Exception as e:
+        etfh = None
+        src("ETF 成分股（MoneyDJ）", False, str(e)[:80])
+    try:
+        mtemp = insight.market_temp(sys.modules[__name__], trade_dates, bn)
+    except Exception as e:
+        mtemp = None
+        src("市場溫度計", False, str(e)[:80])
+
     data = {
         "generated": NOW.strftime("%Y-%m-%d %H:%M"),
         "tw": tw_out, "us": us_out, "hold": hold, "health": health, "bench": bench,
@@ -1214,6 +1228,8 @@ def main():
         "warnings": WARNINGS,
         "backtest": bt,
         "banini": bn,
+        "etfh": etfh,
+        "mtemp": mtemp,
     }
     lwc = ensure_lwc()
     with open(TEMPLATE, encoding="utf-8") as f:
@@ -1231,6 +1247,8 @@ def main():
     with open(os.path.join(BASE, "tech.js"), encoding="utf-8") as f:
         js += "\n" + f.read()
     with open(os.path.join(BASE, "banini.js"), encoding="utf-8") as f:
+        js += "\n" + f.read()
+    with open(os.path.join(BASE, "insight.js"), encoding="utf-8") as f:
         js += "\n" + f.read()
     tpl = tpl.replace("/*__CUSTOM__*/", js)
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")

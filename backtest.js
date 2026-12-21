@@ -94,8 +94,10 @@ async function renderBacktest() {
   const st = BT_STRATS.find(z => z[0] === BT.strat)[1];
   body.innerHTML = `<div style="overflow-x:auto"><table class="rtab"><thead><tr><th></th><th>累積報酬</th><th>年化報酬</th><th>最大回撤</th><th>勝率</th><th>交易次數</th></tr></thead><tbody>
       ${row('策略：' + st, s, BT_COL.strat, true)}${row('直接買進持有', m.bh, BT_COL.bh)}${row('大盤：' + bn, m.bench, BT_COL.bench)}</tbody></table></div>
+    ${s.trades != null && s.trades < 5 ? `<div class="wtip" style="color:#e8b04a;margin:8px 0 0">⚠️ 5 年只交易 ${s.trades} 次，樣本太少，勝率和報酬可能只是運氣，參考價值低。</div>` : ''}
+    ${s.total != null && m.bh && m.bh.total != null && s.total < m.bh.total ? `<div class="wtip" style="margin:6px 0 0">📌 這個策略輸給「直接買進持有」，頻繁進出不一定比較好。</div>` : ''}
     <div id="bt_chart" style="height:300px;margin-top:12px"></div>
-    <div class="wtip" style="margin-top:6px">${r.start} ～ ${r.end}｜策略持股時間約 ${s.exposure ?? '—'}%｜${r.live ? '自選股為瀏覽器即時計算，<b>未含配息</b>；' : '含配息再投入；'}訊號以當天收盤判斷、隔一個交易日收盤成交；台股計手續費 0.1425%（不打折）與證交稅，美股每次買賣 0.1%。過去績效不代表未來，僅供參考。</div>
+    <div class="wtip" style="margin-top:6px">${r.start} ～ ${r.end}｜策略持股時間約 ${s.exposure ?? '—'}%｜${r.live ? '自選股為瀏覽器即時計算，<b>未含配息</b>；' : '含配息再投入；'}訊號以當天收盤判斷、隔一個交易日收盤成交；台股計手續費 0.1425%（不打折）與證交稅，美股每次買賣 0.1%。過去績效不代表未來，僅供參考。<br>⚠️ 回測的盲點：只測近 5 年這一段行情（剛好多頭時，幾乎任何策略都會賺）；沒算到大跌時可能來不及賣、心理撐不住；策略是事後挑的，容易「看起來很準」。</div>
     ${s.recent && s.recent.length ? `<details style="margin-top:8px"><summary style="cursor:pointer;color:var(--sub)">最近 ${s.recent.length} 筆交易</summary><table class="rtab" style="margin-top:6px"><thead><tr><th>買進</th><th>賣出</th><th>報酬</th></tr></thead><tbody>
       ${s.recent.map(t => `<tr><td>${t.in}</td><td>${t.out || '持有中'}</td><td class="num">${btPct(t.ret)}</td></tr>`).join('')}</tbody></table></details>` : ''}`;
   if (BT.chart) { try { BT.chart.remove(); } catch (e) {} BT.chart = null; }

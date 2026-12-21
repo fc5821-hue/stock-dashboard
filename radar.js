@@ -57,7 +57,7 @@ function renderRadar() {
         <label>產業<select id="r_ind"><option value="">全部</option>${inds.map(i => `<option${i === RADAR.ind ? ' selected' : ''}>${resc(i)}</option>`).join('')}</select></label>
         <label>名稱／代號<input id="r_q" value="${resc(RADAR.q)}" placeholder="例如 台積"></label></div>
     </details>
-    <div class="wtip" style="margin-top:8px">符合 <b>${total}</b> 檔${total > 100 ? '（顯示前 100 檔）' : ''}　｜　收盤 ${R.date}　月營收 ${ym}　法人 近 ${R.inst_days} 日　｜　點欄位標題可排序</div>
+    <div class="wtip" style="margin:8px 0 0;color:#e8b04a">⚠️ 數字篩選看不到：一次性收益（例如賣土地讓本益比變低）、產業前景、公司治理與財報品質。篩出來的股票請再看「財報健診」或原始財報，不要直接買。</div><div class="wtip" style="margin-top:8px">符合 <b>${total}</b> 檔${total > 100 ? '（顯示前 100 檔）' : ''}　｜　收盤 ${R.date}　月營收 ${ym}　法人 近 ${R.inst_days} 日　｜　點欄位標題可排序</div>
   </div>
   <div class="panel" style="overflow-x:auto;padding:0"><table class="rtab"><thead><tr><th>股票</th>${th('close', '收盤')}${th('chg', '漲跌')}${th('yoy', '月營收年增')}${th('cum', '累計年增')}${th('pe', '本益比')}${th('dy', '殖利率')}${th('inst5', '法人5日')}${th('vol', '成交量')}<th></th></tr></thead><tbody>
     ${list.map(o => {

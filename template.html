@@ -264,6 +264,7 @@ table.inst td{text-align:right;padding:5px 10px;border-bottom:1px solid rgba(36,
       <button data-t="us">美股</button>
       <button data-t="hold">我的持股</button>
       <button data-t="bench">大盤比較</button>
+<button data-t="temp">市場溫度計</button>
       <button data-t="health">財報健診</button>
 <button data-t="radar">選股雷達</button>
 <button data-t="bt">回測</button>
@@ -275,6 +276,10 @@ table.inst td{text-align:right;padding:5px 10px;border-bottom:1px solid rgba(36,
 </header>
 <main class="wrap">
   <section data-s="all">
+    <h2 class="sec">今天重點<span class="hint">只看這幾件事就好；依跟妳持股的關係排序</span></h2>
+    <div id="today"></div>
+  </section>
+  <section data-s="all">
     <h2 class="sec">資產摘要<span class="hint">依最新收盤價、以新台幣計算</span></h2>
     <div id="homesum"></div>
   </section>
@@ -285,6 +290,10 @@ table.inst td{text-align:right;padding:5px 10px;border-bottom:1px solid rgba(36,
   <section data-s="all hold" id="holdsec">
     <h2 class="sec">我的持股<span class="hint">依最新收盤價計算・點列可看個股</span></h2>
     <div id="hold"></div>
+  </section>
+  <section data-s="hold" id="expsec">
+    <h2 class="sec">真正曝險<span class="hint">把 ETF 拆成成分股，看實際押在哪些公司、產業</span></h2>
+    <div id="expo"></div>
   </section>
   <section data-s="hold" id="divsec">
     <h2 class="sec">股利現金流估算<span class="hint">以近 12 個月配息推估未來一年・僅供參考</span></h2>
@@ -304,6 +313,10 @@ table.inst td{text-align:right;padding:5px 10px;border-bottom:1px solid rgba(36,
     <div class="bidx" id="bidx"></div>
     <div class="panel bbox"><h3>走勢比較<small id="bnote"></small></h3><div class="bpick" id="bpick"></div><div id="bchart"></div><div class="blg" id="blg"></div></div>
     <div class="panel bbox"><h3>個股 vs 大盤<small>超額報酬＝個股漲跌 − 對應大盤漲跌；正數代表跑贏大盤</small></h3><div id="btab" style="overflow-x:auto"></div></div>
+  </section>
+  <section data-s="temp">
+    <h2 class="sec">市場溫度計<span class="hint">整體市場是貪婪還是恐懼；每天更新；非投資建議</span></h2>
+    <div id="tempbox"></div>
   </section>
   <section data-s="health">
     <h2 class="sec">財報健診<span class="hint">龍蝦助理讀財報＋法說會後整理重點；表格數字自動更新；僅供參考，非投資建議</span></h2>
@@ -819,6 +832,8 @@ function setTab(t) {
   if (t === 'radar') renderRadar();
   if (t === 'bt') renderBacktest();
   if (t === 'banini') renderBanini();
+  if (t === 'temp') renderTemp();
+  if (t === 'hold') renderExposure();
   document.querySelectorAll('#alerts tr[data-mk]').forEach(r => r.style.display = (t === 'all' || r.dataset.mk === t) ? '' : 'none');
 }
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => setTab(b.dataset.t));
@@ -1028,10 +1043,14 @@ window.addEventListener('resize', () => {
 });
 function route() {
   const h = decodeURIComponent(location.hash.slice(1));
-  if (['all', 'tw', 'us', 'hold', 'bench', 'health', 'radar', 'bt', 'banini', 'src'].includes(h)) { closeDetail(); setTab(h); setTimeout(() => window.scrollTo(0, 0), 0); return; }   // index.html#hold 直接開分頁
+  if (['all', 'tw', 'us', 'hold', 'bench', 'temp', 'health', 'radar', 'bt', 'banini', 'src'].includes(h)) { closeDetail(); setTab(h); setTimeout(() => window.scrollTo(0, 0), 0); return; }   // index.html#hold 直接開分頁
   h ? openDetail(h) : closeDetail();
 }
 window.addEventListener('hashchange', route);
+// 補強分析（insight.js）需要讀持股：開一個唯讀出口，並在持股更新後重算
+window.IN_APP = {hold: () => HOLD, applyFees, ALL};
+{ const _rh = renderHold; renderHold = function () { const r = _rh.apply(this, arguments); try { renderExposure(); renderToday(); } catch (e) { console.error(e); } return r; }; }
+try { inStart(); } catch (e) { console.error(e); }
 setTab('all'); route();
 }
 document.getElementById('wmbtn').onclick = openWatchMgr;
